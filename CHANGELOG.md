@@ -2,6 +2,15 @@
 
 Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Windows program as a zip.
 
+## Unreleased (feature/thediscdb-iso)
+
+### Added
+- **Disc images (.iso) are looked up on TheDiscDB too.** Before, only a disc in a drive or a copied disc
+  folder got a ContentHash, so an ISO was ripped without TheDiscDB's titles, names and episode numbers.
+  DiscRip now reads the image's file list itself (Blu-ray UDF 2.50 with or without a metadata partition,
+  DVD UDF 1.02): a few kilobytes, no mounting, no decryption. If an image can't be read that way, 7-Zip's
+  listing is used when 7-Zip is installed. `discrip scan --drive iso:<file>` shows the result.
+
 ## v0.12.2.1 — 2026-12-13
 
 ### Fixed

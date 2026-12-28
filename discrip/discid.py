@@ -90,6 +90,19 @@ def hash_mounted_disc(root: Path) -> tuple[str | None, str | None]:
     return content_hash(files, kind == "dvd"), kind
 
 
+def hash_image(image: Path) -> tuple[str | None, str | None]:
+    """(content_hash, kind) for a disc image (.iso), read without mounting it, or (None, None)."""
+    from discrip import udfread
+    if not image.is_file():
+        return None, None
+    files = udfread.list_image(image)
+    tops = {path.replace("\\", "/").split("/", 1)[0].upper() for path, _ in files}
+    kind = "bluray" if "BDMV" in tops else "dvd" if "VIDEO_TS" in tops else None
+    if kind is None:
+        return None, None
+    return content_hash(files, kind == "dvd"), kind
+
+
 def find_mount_point(device: str, label: str = "") -> Path | None:
     """Where the disc in `device` is mounted: 'E:' on Windows, /dev/sr0 -> /run/media/... on Linux."""
     if platform.system() == "Windows":
