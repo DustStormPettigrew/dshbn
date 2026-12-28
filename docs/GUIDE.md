@@ -97,6 +97,22 @@ use the same choice unless you set `series_preset_name` (blank or `"auto"` = by 
 `preset_file` blank to use the presets you made in the HandBrake window. With `output_ext = "auto"` each
 file gets its preset's own container (an MP4 preset makes `.mp4`).
 
+### Encoding with FFmpeg instead of HandBrake
+Set `[ffmpeg] use = true` and DiscRip encodes with FFmpeg and a *profile* instead of your HandBrake preset
+(HandBrake isn't needed then; FFmpeg and ffprobe are). A profile is plain FFmpeg settings; four are built in:
+
+| Profile | What it makes |
+|---|---|
+| `apple-tv-h264` | H.264 8-bit SDR, at most 1080p, HDR tone-mapped to SDR, E-AC-3 5.1 audio: for players that can't show HDR or 10-bit (Apple TV 4 HD) and surround most boxes pass through |
+| `h264-2pass` | The same as a true two-pass encode at 8 Mbit/s, so the size is known in advance |
+| `x265-2pass` | HEVC 10-bit two-pass at 6 Mbit/s, HDR kept (HDR10 mastering data isn't carried over), audio copied |
+| `nvenc-h264` | Like `apple-tv-h264` on an NVIDIA card: much faster, files somewhat bigger |
+
+`[ffmpeg.profiles.<name>]` makes your own (or changes some settings of a built-in one; see
+config.example.toml), and `series_profile` picks another profile for TV series. The tracks kept are the
+same as with HandBrake, chapters and track names come along, and the finished file is checked, named and
+filed the same way. HDR to SDR needs an FFmpeg built with zimg (the usual Windows builds and Linux packages are).
+
 ### Black-and-white films
 Before a film or episode is encoded, DiscRip looks at five small frames of it with VLC (20%, 35%, 50%, 65% and
 80% into it). When none of them has any colour, the film is black and white and HandBrake encodes it in
