@@ -63,6 +63,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--at", metavar="HH:MM", help="start at this time (the next one: tomorrow if it has passed)")
     s.add_argument("--in", dest="wait", metavar="HOURS", help="start after this many hours (1-24)")
 
+    s = sub.add_parser("batch", help="rip every disc image (.iso) and disc backup folder in a folder, one after "
+                                     "the other, unattended")
+    s.add_argument("folder", help="folder with .iso files and/or disc folders (holding BDMV or VIDEO_TS)")
+    s.add_argument("--mode", choices=("auto", "movie", "series"), default="auto")
+    s.add_argument("--no-subfolders", action="store_true", help="only look in the folder itself")
+    s.add_argument("--again", action="store_true", help="also rip what was ripped by an earlier batch")
+    s.add_argument("--list", action="store_true", help="only list what would be ripped")
+    s.add_argument("--no-encode", action="store_true", help="only rip; queue nothing")
+    s.add_argument("--shutdown", action="store_true", help="shut the PC down when everything is encoded")
+
     s = sub.add_parser("encode", help="encode existing MKV file(s) with your preset")
     s.add_argument("path", help="an .mkv file or a folder of them")
     s.add_argument("--name", help="movie name (only with a single file)")
@@ -474,6 +484,58 @@ def cmd_watch(cfg, args) -> int:
     return 0
 
 
+def cmd_batch(cfg, args) -> int:
+    from discrip import batch
+    from discrip.jobqueue import EncodeWorker
+    folder = Path(args.folder).expanduser()
+    if not folder.exists():
+        log.error("%s doesn't exist", folder)
+        return 2
+    items = batch.find_sources(folder, recurse=not args.no_subfolders)
+    done = batch.done_list(cfg)
+    if args.list or not items:
+        if not items:
+            log.error("No .iso files or disc folders (holding BDMV or VIDEO_TS) in %s", folder)
+            return 1
+        for item in items:
+            seen = " (ripped before: skipped unless --again)" if done.done(item) and not args.again else ""
+            print(f"{item.kind:6}  {item.path}{seen}")
+        return 0
+    tools = detect_tools(cfg)
+    tools.require("makemkvcon")
+    if not args.no_encode:
+        tools.require("handbrake")
+        _check_preset(cfg)
+    queue = _queue(cfg)
+    worker = None
+    if not args.no_encode:
+        worker = EncodeWorker(queue, cfg, tools, on_progress=LogEncodeProgress())
+        worker.start()
+    stop = threading.Event()
+    log.info("Batch: %d image(s)/folder(s) in %s. Ctrl+C to stop (encodes resume next time).", len(items), folder)
+    try:
+        results = batch.batch_loop(cfg, tools, queue, items, stop, ui=QuietUI(), mode=args.mode,
+                                   encode=not args.no_encode, again=args.again)
+        for line in batch.summary(results):
+            log.info("Batch: %s", line)
+        if worker is not None:
+            log.info("Ripping is done; waiting for the encodes to finish.")
+            worker.exit_when_idle = True
+            while worker.is_alive():
+                worker.join(0.5)
+    except KeyboardInterrupt:
+        log.warning("Stopping ...")
+        stop.set()
+        if worker is not None:
+            worker.stop()
+        proc.kill_all()
+        if worker is not None:
+            worker.join(30)
+        raise
+    failed = any(r.status == "failed" for r in results) or queue.counts().get("failed", 0)
+    return _then_shutdown(args, 1 if failed else 0)
+
+
 def _clean_file_title(stem: str) -> str:
     from discrip.naming import clean_label
     stem = re.sub(r"[_ ]t\d{2,3}$", "", stem)          # MakeMKV's _t00 suffix
@@ -732,7 +794,7 @@ def cmd_names(cfg, args) -> int:
     return 1 if failed else 0
 
 
-COMMANDS = {"check": cmd_check, "scan": cmd_scan, "rip": cmd_rip, "watch": cmd_watch, "encode": cmd_encode,
+COMMANDS = {"check": cmd_check, "scan": cmd_scan, "rip": cmd_rip, "watch": cmd_watch, "batch": cmd_batch, "encode": cmd_encode,
             "queue": cmd_queue, "series": cmd_series, "gui": cmd_gui, "subs": cmd_subs, "translate": cmd_translate, "names": cmd_names,
             "retitle": cmd_retitle}
 

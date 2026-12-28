@@ -201,6 +201,7 @@ in the background and refreshed weekly; until they are in, IMDb simply has no an
 | `discrip scan` | Dry run: show the title table and what would be ripped |
 | `discrip rip [--name "Jagten (2012)"] [--title 3] [--mode movie\|series] [--no-encode] [--episodes N] [--no-eject] [--shutdown] [--at HH:MM \| --in HOURS]` | One disc (`--episodes`: how many episodes a play-all title holds; `--at`/`--in`: start later) |
 | `discrip watch [--at HH:MM \| --in HOURS]` | Unattended: rip, eject, and encode in the background; Ctrl+C stops (encodes resume next time) |
+| `discrip batch <folder> [--list] [--again] [--no-subfolders]` | Unattended: rip every .iso and disc folder (holding BDMV or VIDEO_TS) in the folder and its subfolders, one after another, encoding in the background. What was ripped is remembered, so running it again takes only what is new or failed (`--again` rips everything) |
 | `discrip encode <file or folder> [--name ...] [--delete]` | Encode existing MKVs (sources are kept unless `--delete`) |
 | `discrip queue [--retry] [--clear] [--clear-failed] [--run] [--shutdown]` | Show/retry the encode queue; `--run --shutdown` encodes everything, then shuts down |
 | `discrip series start "Show" --season 1 [--episode 5]` / `status` / `rename "New name" [--season N]` / `end` / `review` | TV seasons across discs |
