@@ -1,0 +1,19 @@
+# Throwaway: find where the Windows test run stops. Delete with the ci/* branches.
+name: windows-diagnose
+on:
+  push:
+    branches: ['ci/**']
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "PySide6>=6.6"
+      - name: tests, naming each one; every thread's stack is printed if they run over 25 minutes
+        run: python -c "import faulthandler, unittest; faulthandler.dump_traceback_later(1500, exit=True); unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests', '-v'])"
