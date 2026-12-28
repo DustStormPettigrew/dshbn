@@ -1,7 +1,9 @@
-"""Translate a finished file's subtitles, English to Danish or Danish to English, only when you ask.
+"""Translate a finished file's subtitles between English and your language, only when you ask.
 
-File > Translate subtitles… (or right-click a finished file in the queue): pick the track, and the
-translation is added to the same file as a new subtitle track, "Danish (machine translated)",
+Your language is [languages] preferred (by default the PC's own language); on an English PC it is
+the first other language in [languages] subtitles. File > Translate subtitles… (or right-click a
+finished file in the queue): pick the track, and the translation is added to the same file as a new
+subtitle track, e.g. "Danish (machine translated)",
 never switched on by itself. The original tracks stay as they are; nothing is re-encoded.
 
 DVD and Blu-ray subtitles are pictures: Subtitle Edit reads them as text first (OCR, the same way
@@ -22,12 +24,50 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from discrip import proc
+from discrip import langcodes, proc
 from discrip.logsetup import log
 
-PAIRS = {"eng": "dan", "dan": "eng"}
-ISO1 = {"eng": "en", "dan": "da"}
-NAMES = {"eng": "English", "dan": "Danish"}
+
+class _Names(dict):
+    """NAMES[code] -> 'Danish': any language langcodes knows, not just a fixed pair."""
+    def __missing__(self, code):
+        return langcodes.name(code)
+
+
+class _Iso1(dict):
+    def __missing__(self, code):
+        one = langcodes.iso1(code)
+        if not one:
+            raise KeyError(code)
+        return one
+
+
+NAMES = _Names()
+ISO1 = _Iso1()
+PAIRS: dict[str, str] = {}            # filled by set_home_language: {"eng": home, home: "eng"}
+
+
+def set_home_language(code: str | None = None, others: list[str] | tuple[str, ...] = ()) -> str:
+    """Translate between English and `code` (default: the PC's language). An English home takes the
+    first non-English language in `others` ([languages] subtitles). Returns the home language, or ''
+    when there is nothing to translate to."""
+    from discrip import syslang
+    home = langcodes.to_iso2(code) if code else syslang.system_language()
+    if home == "eng":
+        home = next((langcodes.to_iso2(o) for o in others if langcodes.to_iso2(o) not in ("", "eng")), "")
+    PAIRS.clear()
+    if home and home != "eng" and langcodes.iso1(home):
+        PAIRS.update({"eng": home, home: "eng"})
+        return home
+    return ""
+
+
+def use_config(cfg) -> str:
+    """set_home_language from the config's [languages]."""
+    return set_home_language(cfg.languages.preferred, cfg.languages.subtitles)
+
+
+set_home_language()
 BATCH_CHARS = 4000                    # per request (Google's web address takes about 5000)
 LINE_WIDTH = 42                       # a translated line is re-wrapped to two lines of about this width
 GOOGLE = "https://translate.googleapis.com/translate_a/single"
@@ -133,8 +173,8 @@ def translate_texts(texts: list[str], src: str, dst: str, engine: str = "google"
     """Every text translated, same count and order. A batch that comes back with another number of
     lines is done again one cue at a time, so a cue never gets its neighbour's words."""
     fetch = fetch or _fetch
-    if src not in ISO1 or dst not in ISO1:
-        raise TranslateError(f"only English <-> Danish: not {src} -> {dst}")
+    if not langcodes.iso1(src) or not langcodes.iso1(dst):
+        raise TranslateError(f"can't translate {NAMES[src]} -> {NAMES[dst]}: no 2-letter code for it")
 
     def call(batch: list[str]) -> list[str]:
         return _deepl(batch, src, dst, key, fetch) if engine == "deepl" else _google(batch, src, dst, fetch)
@@ -187,7 +227,7 @@ def tracks(mkvmerge, path: Path) -> list[Track]:
 
 
 def translatable(mkvmerge, path: Path) -> list[Track]:
-    """The file's English and Danish subtitle tracks (the ones that can be translated)."""
+    """The file's subtitle tracks in English or your language (the ones that can be translated)."""
     return [t for t in tracks(mkvmerge, path) if t.target]
 
 
@@ -245,6 +285,7 @@ def translate_file(cfg, tools, path: Path, track_number: int, fetch=None,
     the file. Returns (the file, number of lines). A copy of the translation is kept beside the
     file as "Name.da.machine.srt" when keep_srt (off: Jellyfin would show it as one more track)."""
     path = Path(path)
+    use_config(cfg)
     if path.suffix.lower() != ".mkv":
         raise TranslateError(f"{path.name}: subtitles can only be added to an .mkv file")
     mkvmerge = getattr(tools, "mkvmerge", None)
@@ -252,7 +293,8 @@ def translate_file(cfg, tools, path: Path, track_number: int, fetch=None,
         raise TranslateError("translating subtitles needs MKVToolNix")
     track = next((t for t in tracks(mkvmerge, path) if t.number == track_number), None)
     if track is None or not track.target:
-        raise TranslateError(f"subtitle {track_number} of {path.name} isn't English or Danish")
+        pair = " or ".join(NAMES[c] for c in PAIRS) or "a language to translate"
+        raise TranslateError(f"subtitle {track_number} of {path.name} isn't {pair}")
     src, dst = track.lang, track.target
     say = progress or (lambda f, s: None)
     with tempfile.TemporaryDirectory(prefix="discrip-translate-") as work:

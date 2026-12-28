@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("path", help="an .mkv file (a rip or a finished encode)")
     s.add_argument("--keep", help="keep only these subtitle tracks in the file, e.g. 4 or 2,4 (nothing re-encoded)")
 
-    s = sub.add_parser("translate", help="translate a file's English subtitles to Danish (or Danish to English), "
+    s = sub.add_parser("translate", help="translate a file's English subtitles to your language (or back), "
                                          "added as a new track")
     s.add_argument("path", help="a finished .mkv file")
     s.add_argument("--track", type=int, help="the subtitle track to translate (1-based); without it: list them")
@@ -633,9 +633,11 @@ def cmd_translate(cfg, args) -> int:
         return 1
     tools = detect_tools(cfg)
     try:
+        home = subtranslate.use_config(cfg)
         found = subtranslate.translatable(tools.mkvmerge, path)
         if not found:
-            log.error("%s has no English or Danish subtitle track", path.name)
+            log.error("%s has no English or %s subtitle track", path.name,
+                      subtranslate.NAMES[home] if home else "other-language")
             return 1
         if args.track is None:
             print(f"Subtitle tracks of {path.name} that can be translated:")

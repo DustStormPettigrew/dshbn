@@ -5,6 +5,10 @@ import shutil
 import tempfile
 from pathlib import Path
 
+# The tests were written on a Danish PC: "system" (the default languages) means Danish in every test,
+# whatever language the machine running them has. test_syslang checks the detection itself.
+os.environ["DISCRIP_LANGUAGE"] = "dan"
+
 # Keep expected warnings (e.g. "API unavailable") out of the test output.
 _log = logging.getLogger("discrip")
 _log.addHandler(logging.NullHandler())

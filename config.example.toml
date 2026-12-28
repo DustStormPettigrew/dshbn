@@ -41,12 +41,15 @@ read_retries = 10
 dvd_one_run = true
 
 [languages]
-audio         = ["dan", "eng"]     # ISO 639-2 codes
-subtitles     = ["dan", "eng"]
+# ISO 639-2 codes ("eng", "ger", "fre", "dan", ...). "system" is this PC's own language (Windows'
+# display language, or LANG on Linux), so a German PC keeps German and English. Set the
+# DISCRIP_LANGUAGE environment variable (e.g. "de") to use another language as "system".
+audio         = ["system", "eng"]
+subtitles     = ["system", "eng"]
 keep_untagged = true               # keep tracks with no language tag
 keep_commentary = true             # rip commentary audio tracks (false = leave them out; safer for
                                    # DVD play-all titles whose commentary covers only one episode)
-preferred     = "dan"
+preferred     = "system"           # the language put first; "system" = this PC's language
 # When a disc has two or more tracks in the same language (e.g. English + English commentary,
 # or two English subtitle tracks): "all" keeps them all, "first" keeps only the first one,
 # "best" keeps only the best one (audio: the main track in the best format with the most

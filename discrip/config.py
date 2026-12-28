@@ -10,6 +10,8 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from discrip import syslang
+
 CONFIG_NAME = "config.toml"
 LANG_RE = re.compile(r"^[a-z]{3}$")
 DUPLICATE_MODES = ("all", "first", "best", "most", "ask")
@@ -19,6 +21,12 @@ TITLE_MODES = ("longest", "auto", "all", "ask")  # longest/auto = automatic pick
 CUTS = ("ask", "theatrical", "extended", "all")
 SELECTION_METHODS = ("settings", "profile", "auto")
 OUTPUT_EXTS = ("auto", "mkv", "mp4", "m4v", "webm")   # auto = each preset's own container
+
+
+def _preferred(value: str) -> str:
+    """[languages] preferred: "system" (or blank) is this PC's language."""
+    v = value.strip().lower()
+    return syslang.system_language() if v in ("", syslang.TOKEN) else v
 
 
 class ConfigError(Exception):
@@ -57,10 +65,11 @@ class MakeMKVConfig:
 
 @dataclass
 class LanguagesConfig:
-    audio: list[str] = field(default_factory=lambda: ["dan", "eng"])
-    subtitles: list[str] = field(default_factory=lambda: ["dan", "eng"])
+    # Default: the system's language, then English (see syslang); "system" in config.toml means the same.
+    audio: list[str] = field(default_factory=lambda: syslang.default_languages())
+    subtitles: list[str] = field(default_factory=lambda: syslang.default_languages())
     keep_untagged: bool = True
-    preferred: str = "dan"
+    preferred: str = field(default_factory=lambda: syslang.system_language())
     # Two or more tracks of the same kind + language (e.g. English and English commentary):
     # "all" keeps them all, "first" keeps the first, "best" keeps the best one (main track, best format,
     # most channels), "most" (subtitles) keeps the one with the most lines, counted after the rip
@@ -408,9 +417,12 @@ class _Section:
         out = []
         for item in val:
             code = item.strip().lower() if isinstance(item, str) else item
+            if code == syslang.TOKEN:                     # "system": this PC's language
+                code = syslang.system_language()
             if not isinstance(code, str) or not LANG_RE.match(code):
                 self.errors.append(
-                    f"[{self.name}] {key}: {item!r} is not a 3-letter ISO 639-2 code (e.g. \"dan\", \"eng\")"
+                    f"[{self.name}] {key}: {item!r} is not a 3-letter ISO 639-2 code (e.g. \"dan\", \"eng\") "
+                    f"or \"{syslang.TOKEN}\""
                 )
             elif code not in out:
                 out.append(code)
@@ -492,10 +504,10 @@ def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
 
     s = _Section("languages", raw.get("languages", {}), errors)
     langs = LanguagesConfig(
-        audio=s.langs("audio", ["dan", "eng"]),
-        subtitles=s.langs("subtitles", ["dan", "eng"]),
+        audio=s.langs("audio", [syslang.TOKEN, "eng"]),
+        subtitles=s.langs("subtitles", [syslang.TOKEN, "eng"]),
         keep_untagged=s.bool("keep_untagged", True),
-        preferred=s.str("preferred", "dan").strip().lower(),
+        preferred=_preferred(s.str("preferred", syslang.TOKEN)),
         duplicate_audio=s.choice("duplicate_audio", "all", DUPLICATE_MODES),
         duplicate_subtitles=s.choice("duplicate_subtitles", "all", SUBTITLE_MODES),
         keep_forced_subtitles=s.bool("keep_forced_subtitles", True),

@@ -2,7 +2,7 @@
 
 The complete reference. New to DiscRip? Start with the short [README](../README.md).
 
-Rip Blu-rays and DVDs with **MakeMKV**, keeping only **Danish and English** audio and subtitles, compress
+Rip Blu-rays and DVDs with **MakeMKV**, keeping only **your PC's language and English** audio and subtitles (or the languages you set), compress
 them with **your own HandBrake preset**, and file them Plex/Jellyfin-style. It works the same on Windows and
 Linux, handles movies and TV series, and can run unattended: insert a disc and it rips, ejects, and encodes in
 the background while you insert the next one.
@@ -149,11 +149,12 @@ guessing.
   and remembered for the show.
 * **Translate, only when you ask.** Right-click a finished encode → **Translate subtitles…** (or **File →
   Translate subtitles in a file…**, or `discrip translate <file.mkv> --track N`) translates an English
-  subtitle track to Danish, or a Danish one to English. The translation is added to the same file as a new
-  track, "Danish (machine translated)", not switched on by itself; the other tracks and the picture are left
+  subtitle track to your language (`[languages] preferred`; on an English PC the first other language in
+  `[languages] subtitles`), or back. The translation is added to the same file as a new
+  track, e.g. "Danish (machine translated)", not switched on by itself; the other tracks and the picture are left
   as they are. DVD and Blu-ray subtitles are pictures, so Subtitle Edit reads them as text first (a few
   minutes). Only the subtitle text is sent to the translator: `[translate] engine = "google"` (no key) or
-  `"deepl"` with a free `deepl_key` from [deepl.com/pro-api](https://www.deepl.com/pro-api) (better Danish).
+  `"deepl"` with a free `deepl_key` from [deepl.com/pro-api](https://www.deepl.com/pro-api) (better for many languages).
   A machine translation is a help, not a perfect one.
 * **On the command line:** `discrip subs <file.mkv>` lists every subtitle track's lines and sample pictures;
   `discrip subs <file.mkv> --keep 4` keeps only track 4 in that file (nothing is re-encoded).
@@ -426,7 +427,7 @@ complete v0.5.0 program is still the git tag `ui-classic-backup` and the v0.5.0 
   encode is marked failed and the ripped file is kept, so you can encode it again.
 * **Which episode is it really?** Right after a series disc is ripped (while the encodes run), the ripped
   episodes' subtitles are read as text (DVD and Blu-ray subtitles are pictures: Tesseract reads them; Subtitle Edit brings one) and held up
-  against TMDB's summary of every episode of the season, in Danish and English (`check_episodes`, Settings →
+  against TMDB's summary of every episode of the season, in your preferred language and English (`check_episodes`, Settings →
   *Check which episode each file is*; about 10 seconds a file). A word counts when an episode's subtitles
   say it at least twice and clearly more than the show's other episodes do: *Halloween* for *The Slutty
   Pumpkin*, *Philadelphia* for *Sweet Taste of Liberty*. To be sure it needs two such words, or one said
