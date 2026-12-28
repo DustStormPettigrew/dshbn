@@ -2,6 +2,16 @@
 
 Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Windows program as a zip.
 
+## Unreleased (feature/batch-rip)
+
+### Added
+- **`discrip batch <folder>` rips a whole folder of disc images and backups.** Every .iso and every disc
+  folder (one holding BDMV or VIDEO_TS) in the folder and below is ripped in turn, unattended, as Watch
+  does with discs, while the encodes run in the background. One that fails is noted and the next one
+  goes on; the end lists what was ripped, flagged or failed. What was ripped is remembered by path, size
+  and date, so running it again on the same folder takes only what is new, changed or failed last time
+  (`--again` rips everything, `--list` only shows what it would rip, `--no-subfolders` stays in the folder).
+
 ## v0.12.2.1 — 2026-12-13
 
 ### Fixed
