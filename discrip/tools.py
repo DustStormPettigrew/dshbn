@@ -65,6 +65,13 @@ _SPECS: dict[str, tuple[list[str], list[Path], list[Path], str]] = {
         [Path("/usr/bin/mkvmerge")],
         "Optional: install MKVToolNix for post-rip track verification.",
     ),
+    "ffmpeg": (
+        ["ffmpeg"],
+        [],
+        [Path("/usr/bin/ffmpeg")],
+        "Install FFmpeg (Windows: a build from ffmpeg.org's download page, e.g. gyan.dev, on PATH or next to "
+        "discrip; Linux: the ffmpeg package).",
+    ),
     "ffprobe": (
         ["ffprobe"],
         [],
@@ -150,8 +157,13 @@ class Toolset:
     mkvmerge: Tool | None
     ffprobe: Tool | None
     subtitleedit: Tool | None = None
+    ffmpeg: Tool | None = None
+    encoder: str = "handbrake"         # "ffmpeg" when [ffmpeg] use = true
 
     def require(self, *names: str) -> None:
+        # "handbrake" stands for the program that encodes: FFmpeg (and ffprobe) when it is chosen
+        if self.encoder == "ffmpeg" and "handbrake" in names:
+            names = tuple(x for n in names for x in (("ffmpeg", "ffprobe") if n == "handbrake" else (n,)))
         missing = [n for n in names if getattr(self, n) is None]
         if missing:
             msgs = []
@@ -179,4 +191,6 @@ def detect_tools(cfg: Config) -> Toolset:
         mkvmerge=get("mkvmerge", cfg.paths.mkvmerge),
         ffprobe=get("ffprobe", cfg.paths.ffprobe),
         subtitleedit=get("subtitleedit", cfg.paths.subtitleedit),
+        ffmpeg=get("ffmpeg", cfg.paths.ffmpeg) if cfg.ffmpeg.use else None,
+        encoder="ffmpeg" if cfg.ffmpeg.use else "handbrake",
     )

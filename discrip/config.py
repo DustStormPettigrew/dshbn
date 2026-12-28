@@ -34,6 +34,7 @@ class PathsConfig:
     handbrake: str = ""
     mkvmerge: str = ""
     ffprobe: str = ""
+    ffmpeg: str = ""            # only needed when [ffmpeg] use = true
     subtitleedit: str = ""      # optional: reads DVD/Blu-ray subtitle pictures as text, to check their language
 
 
@@ -187,6 +188,19 @@ class TheDiscDBConfig:
 
 
 @dataclass
+class FFmpegConfig:
+    use: bool = False                   # True: encode with FFmpeg and the profile below, not HandBrake
+    profile: str = "apple-tv-h264"      # a built-in profile (ffmpeg_encode.BUILTIN_PROFILES) or [ffmpeg.profiles.<name>]
+    series_profile: str = ""            # TV series (blank = profile)
+    profiles: dict = field(default_factory=dict)   # name -> ffmpeg_encode.FFmpegProfile (built-ins + yours)
+
+    def profile_for(self, kind: str):
+        """The profile for a job of this kind ("movie", "episode", "extra")."""
+        name = self.series_profile if kind == "episode" and self.series_profile else self.profile
+        return self.profiles[name]
+
+
+@dataclass
 class TMDBConfig:
     api_key: str = ""
 
@@ -261,6 +275,7 @@ class Config:
     imdb: IMDbConfig = field(default_factory=IMDbConfig)
     email: EmailConfig = field(default_factory=EmailConfig)
     translate: TranslateConfig = field(default_factory=TranslateConfig)
+    ffmpeg: FFmpegConfig = field(default_factory=FFmpegConfig)
     source: Path | None = None  # the file this was loaded from
 
     @property
@@ -442,10 +457,34 @@ def load_config(path: str | os.PathLike | None = None) -> tuple[Config, list[str
     return cfg, warnings
 
 
+def _parse_ffmpeg(raw: dict, errors: list[str], warnings: list[str]) -> FFmpegConfig:
+    """[ffmpeg] with its [ffmpeg.profiles.<name>] tables (the built-in profiles are always there)."""
+    from discrip import ffmpeg_encode
+    raw = dict(raw or {})
+    tables = raw.pop("profiles", {}) or {}
+    s = _Section("ffmpeg", raw, errors)
+    ff = FFmpegConfig(use=s.bool("use", False), profile=s.str("profile", "apple-tv-h264"),
+                      series_profile=s.str("series_profile"))
+    s.warn_unknown(warnings)
+    ff.profiles = dict(ffmpeg_encode.BUILTIN_PROFILES)
+    if not isinstance(tables, dict):
+        errors.append("[ffmpeg.profiles] must hold tables like [ffmpeg.profiles.my-profile]")
+        tables = {}
+    for name, table in tables.items():
+        if not isinstance(table, dict):
+            errors.append(f"[ffmpeg.profiles.{name}] must be a table")
+            continue
+        ff.profiles[name] = ffmpeg_encode.profile_from_toml(name, table, errors)
+    for key, name in (("profile", ff.profile), ("series_profile", ff.series_profile)):
+        if name and name not in ff.profiles:
+            errors.append(f"[ffmpeg] {key} {name!r} isn't a profile; there are: {', '.join(sorted(ff.profiles))}")
+    return ff
+
+
 def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
-    known = {"paths", "makemkv", "languages", "handbrake", "behavior", "series", "thediscdb", "tmdb", "imdb", "email", "translate"}
+    known = {"paths", "makemkv", "languages", "handbrake", "behavior", "series", "thediscdb", "tmdb", "imdb", "email", "translate", "ffmpeg"}
     for key in raw:
         if key not in known:
             warnings.append(f"unknown section [{key}] ignored")
@@ -470,6 +509,7 @@ def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
         handbrake=s.str("handbrake"),
         mkvmerge=s.str("mkvmerge"),
         ffprobe=s.str("ffprobe"),
+        ffmpeg=s.str("ffmpeg"),
         subtitleedit=s.str("subtitleedit"),
     )
     s.warn_unknown(warnings)
@@ -508,6 +548,7 @@ def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
         errors.append(f"[languages] preferred must be a 3-letter code, got {langs.preferred!r}")
     s.warn_unknown(warnings)
 
+    ff = _parse_ffmpeg(raw.get("ffmpeg", {}), errors, warnings)
     s = _Section("handbrake", raw.get("handbrake", {}), errors)
     preset_file = s.str("preset_file")
     series_preset = s.str("series_preset_file")
@@ -538,10 +579,10 @@ def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
         errors.append("[handbrake] dvd_preset_name is required when dvd_preset_file is set")
     if hb.output_ext not in OUTPUT_EXTS:
         errors.append(f"[handbrake] output_ext must be {', '.join(OUTPUT_EXTS)}; got {hb.output_ext!r}")
-    if not hb.preset_file:
+    if not hb.preset_file and not ff.use:
         errors.append("[handbrake] preset_file is required: make a preset in the HandBrake window (it is then "
                       "found by itself), or export one (Presets -> Export) and set preset_file")
-    if not hb.preset_name:
+    if not hb.preset_name and not ff.use:
         errors.append("[handbrake] preset_name is required (the name shown in HandBrake's preset list)")
     s.warn_unknown(warnings)
 
@@ -630,4 +671,4 @@ def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
     if paths.series_dir is None:
         paths.series_dir = paths.output_dir
     return Config(paths=paths, makemkv=mk, languages=langs, handbrake=hb, behavior=bh,
-                  series=se, thediscdb=db, tmdb=tm, imdb=im, email=em, translate=tr), warnings
+                  series=se, thediscdb=db, tmdb=tm, imdb=im, email=em, translate=tr, ffmpeg=ff), warnings
