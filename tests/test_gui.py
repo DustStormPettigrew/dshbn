@@ -1011,7 +1011,11 @@ class SetupCheckTests(unittest.TestCase):
         from discrip import cli
         from discrip.config import load_config
         from discrip.setupcheck import setup_items
-        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"DISCRIP_HOME": d}):
+        # A fresh config finds HandBrake's own presets by itself: the test preset stands in for them
+        # (tests/__init__ hides the real ones).
+        gui = Path(__file__).parent / "fixtures" / "handbrake" / "my-preset.json"
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.dict(os.environ, {"DISCRIP_HOME": d, "DISCRIP_HANDBRAKE_PRESETS": str(gui)}):
             self.assertEqual(cli.cmd_init(argparse.Namespace(here=False)), 0)
             cfg, warnings = load_config(Path(d) / "config.toml")
             self.assertEqual(cfg.paths.output_dir, Path.home() / "Videos" / "Movies")
