@@ -455,7 +455,8 @@ Discs often hide the movie among dozens of fake playlists. DiscRip decides in th
 
 1. **known_discs.json**: you already decided for this disc before.
 2. **[TheDiscDB](https://thediscdb.com)**: the disc is identified by its *ContentHash* (file sizes on the
-   mounted disc, no decryption) and matched title by title on the source playlist. That gives the main
+   mounted disc, in a copied disc folder, or inside an .iso image, which is read without mounting it;
+   no decryption) and matched title by title on the source playlist. That gives the main
    feature, the movie name and year, and episode numbers for series. If the API is down, its GitHub data
    repository is used instead.
 3. **Scoring**: real playlists play their segments (almost) in order, fake ones scramble them. Chapter count
