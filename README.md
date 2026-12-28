@@ -2,8 +2,8 @@
 
 **Put in a Blu-ray or DVD, get a properly named movie or TV episode out.**
 
-DiscRip rips your discs with **MakeMKV**, keeps only the audio and subtitle languages you want (Danish and
-English by default), compresses them with **your own HandBrake preset**, and files them the way Plex and
+DiscRip rips your discs with **MakeMKV**, keeps only the audio and subtitle languages you want (your PC's own
+language and English by default, changeable in Settings), compresses them with **your own HandBrake preset**, and files them the way Plex and
 Jellyfin like:
 
 ```
@@ -62,8 +62,8 @@ it rips, ejects and encodes in the background while you put in the next one.
   become a double episode (`S01E01-E02`), and anything else is an extra, noted as a *possible episode*
   when it might be one. Extras never become episodes, and a double episode is never taken for a film.
 - **Which episode is it really? The subtitles are read and checked.** Right after a disc is ripped, each
-  episode's subtitles are read as text and held up against TMDB's summary of every episode (Danish and
-  English): *Halloween* said seven times is *The Slutty Pumpkin*. Two titles that hold each other's
+  episode's subtitles are read as text and held up against TMDB's summary of every episode (your
+  language and English): *Halloween* said seven times is *The Slutty Pumpkin*. Two titles that hold each other's
   episodes swap names by themselves (the *How I Met Your Mother* DVDs have *The Duel* before
   *Matchmaker*), and the disc remembers it. When the subtitles don't clearly say, the name stays.
   Right-click finished episodes → **Check episodes…** checks the files you already have and lists what to
@@ -118,7 +118,7 @@ it rips, ejects and encodes in the background while you put in the next one.
   fixes tracks tagged with the wrong language,
   drops empty ones, and lets you look at every subtitle track side by side (and play them in VLC) before
   you choose.
-- **Translate subtitles, only when you click**: English to Danish or Danish to English, added to the
+- **Translate subtitles, only when you click**: English to your language or back, added to the
   finished file as a new track (Google Translate, or DeepL with a free key).
 - **Forced subtitles** (signs and foreign lines only) are kept or dropped as you like.
 - **Black-and-white films are encoded in grayscale**, found by looking at a few frames with VLC.
@@ -240,7 +240,7 @@ If DiscRip isn't sure which title is the movie or what the film is called, it as
 | See or retry the encode queue | `discrip queue` / `discrip queue --retry` |
 | Encode everything waiting, then shut down | `discrip queue --run --shutdown` |
 | See what's in a file's subtitle tracks | `discrip subs <file.mkv>` (`--keep 4` keeps only track 4) |
-| Translate a file's English subtitles to Danish (or back) | `discrip translate <file.mkv>` (lists them), then `--track N` |
+| Translate a file's English subtitles to your language (or back) | `discrip translate <file.mkv>` (lists them), then `--track N` |
 | Fix the audio track names of finished files | `discrip names <file or folder>` |
 | Rename the episodes already in your TV folder | `discrip retitle` (preview), then `discrip retitle --apply` |
 | Use the desktop app | `discrip-gui` (or `discrip gui`) |

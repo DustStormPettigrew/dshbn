@@ -332,9 +332,9 @@ def prepare(preset_file: Path, preset_name: str, langs: LanguagesConfig, output_
     if check.needs_override:
         for p in check.problems:
             log.warning("HandBrake preset %r: %s", preset_name, p)
-        log.warning("Adding language options on the command line so Danish/English tracks are kept. "
+        log.warning("Adding language options on the command line so your languages' tracks (%s) are kept. "
                     "Fix the preset (Audio/Subtitles -> Selection Behavior: All matching selected languages) "
-                    "and re-export it to silence this.")
+                    "and re-export it to silence this.", ", ".join(langs.audio))
     if check.needs_override or force_override:
         return language_args(langs)
     return []

@@ -2,6 +2,19 @@
 
 Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Windows program as a zip.
 
+## Unreleased (feature/system-language)
+
+### Changed
+- **Languages default to your PC's own language, then English.** A fresh DiscRip on a German PC keeps
+  German and English audio and subtitles; on an English PC just English. `"system"` in `[languages]`
+  (`audio = ["system", "eng"]`, `preferred = "system"`) stands for that language, and any 3-letter code
+  still works. Windows' display language is used, or LANG on Linux; `DISCRIP_LANGUAGE=de` picks another.
+  Existing config files keep the languages they list.
+- **Subtitle translation and the episode check use your language**, not Danish only: translation goes
+  between English and `[languages] preferred` (any language Google or DeepL knows), and the episode
+  check asks TMDB for its summaries in your preferred language and English, and reads picture subtitles
+  with Tesseract in the track's own language when it is installed.
+
 ## v0.12.2.1 — 2026-12-13
 
 ### Fixed

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QAbstractItemView, QCheckBox, QComb
                                QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from discrip import series
+from discrip import langcodes, series, syslang
 from discrip.config import ConfigError, handbrake_gui_presets, parse_config, parse_language_codes
 from discrip.progress import fmt_duration
 from discrip.tomledit import update_toml
@@ -214,7 +214,7 @@ class SubtitleLanguageDialog(QDialog):
 
 
 class TranslateDialog(QDialog):
-    """Which subtitle track to translate (English -> Danish or Danish -> English)."""
+    """Which subtitle track to translate (English <-> your language)."""
 
     def __init__(self, path, found, engine: str, have_ocr: bool, parent=None):
         super().__init__(parent)
@@ -1071,7 +1071,9 @@ class SettingsDialog(QDialog):
 
         def langs(sec, key, default):
             e = QLineEdit(", ".join(g(sec, key, default)))
-            e.setPlaceholderText("dan, eng")
+            e.setPlaceholderText("system, eng")
+            e.setToolTip("3-letter language codes (eng, ger, fre, dan, ...). \"system\" is this PC's "
+                         f"language, now {syslang.system_language()} ({langcodes.name(syslang.system_language())}).")
             self.fields[(sec, key)] = ("langs", e)
             return e
 
@@ -1117,10 +1119,10 @@ class SettingsDialog(QDialog):
         self.fields[("handbrake", "output_ext")].setToolTip("auto = each preset's own container "
                                                              "(an MP4 preset makes .mp4)")
         tabs.addTab(page(
-            ("Audio languages", langs("languages", "audio", ["dan", "eng"])),
-            ("Subtitle languages", langs("languages", "subtitles", ["dan", "eng"])),
+            ("Audio languages", langs("languages", "audio", ["system", "eng"])),
+            ("Subtitle languages", langs("languages", "subtitles", ["system", "eng"])),
             ("Keep untagged tracks", check("languages", "keep_untagged", True)),
-            ("Preferred language", line("languages", "preferred", "dan")),
+            ("Preferred language", line("languages", "preferred", "system")),
             ("Same-language audio tracks", combo("languages", "duplicate_audio", "all", ["all", "first", "best", "ask"])),
             ("Same-language subtitles", combo("languages", "duplicate_subtitles", "all", ["all", "first", "best", "most", "dub", "ask"])),
             ("Keep forced subtitles", check("languages", "keep_forced_subtitles", True)),
