@@ -1,0 +1,8 @@
+# Branches merged into dust/integration, in this order, by scripts/rebuild_integration.py.
+# One per line; add a new feature branch at the end. Lines starting with # are skipped.
+feature/system-language
+feature/thediscdb-iso
+feature/chapter-names
+feature/batch-rip
+feature/ffmpeg-encoder
+fix/linux-tests
