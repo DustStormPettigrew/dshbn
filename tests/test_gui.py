@@ -41,6 +41,17 @@ class GuiTests(unittest.TestCase):
         no_mount = mock.patch("discrip.discid.find_mount_point", return_value=None)   # never this PC's real drive
         no_mount.start()
         self.addCleanup(no_mount.stop)
+        # The fake disc's 34 GB title needs no real room on this PC's drive (a CI runner has less).
+        roomy = mock.patch("discrip.pipeline.check_space")
+        roomy.start()
+        self.addCleanup(roomy.stop)
+        # A message box nobody answers would wait forever: note it, and fail the test at its end instead.
+        self.boxes = []
+        for kind in ("warning", "critical", "information"):
+            box = mock.patch(f"PySide6.QtWidgets.QMessageBox.{kind}",
+                             side_effect=lambda *a, _k=kind, **kw: self.boxes.append((_k, *map(str, a[1:3]))))
+            box.start()
+            self.addCleanup(box.stop)
         cfg_path = self.dir / "config.toml"
         cfg_path.write_text(f"""# my settings
 [paths]
@@ -61,6 +72,7 @@ enabled = false
 check_playback = false
 eject_when_done = false
 poll_interval_seconds = 2
+check_updates = false       # its background thread outlived the test's folder (Windows runner)
 """)
         from discrip.config import load_config
         from discrip.gui.mainwindow import MainWindow
@@ -75,6 +87,7 @@ poll_interval_seconds = 2
         self.app.processEvents()
         self.env.stop()
         self.tmp.cleanup()
+        self.assertEqual(self.boxes, [], "a message box opened that the test didn't expect")
 
     def wait(self, cond, timeout=60):
         end = time.monotonic() + timeout
