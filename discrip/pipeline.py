@@ -939,6 +939,16 @@ def _read_subtitle_languages(cfg: Config, tools: Toolset, whole: Path, subs: lis
     return out, read_as, confirmed
 
 
+def _chapter_names(cfg: Config, sc: "identify.DiscScan", title) -> list[str]:
+    """TheDiscDB's chapter names for a whole title (not a piece cut out of one), or []."""
+    if not sc.db or not cfg.thediscdb.chapter_names or isinstance(title, playlist.TitlePart):
+        return []
+    from discrip.chapters import useful
+    from discrip.titlepick import match_db_titles
+    dt = match_db_titles(sc.info, sc.db).get(title.id)
+    return useful(dt.chapters) if dt else []
+
+
 def _track_fields(choice: tracks.TrackChoice | None) -> dict:
     if choice is None:
         return {}
@@ -1258,7 +1268,7 @@ def _rip_movie(cfg, tools, queue, opts, ui, sc, extra) -> RipResult:
         rawdir.keep(raw)                      # finished: kept if the rip stops later
         job = Job(src=str(raw), dst=str(dst), preset_file=str(preset_file), disc_key=_disc_key(sc),
                   original_language=o["original"], title_tag=o["title_tag"],
-                  title_key=title_key(title), layout=tracks.layout_key(title, cfg.languages),
+                  chapter_names=_chapter_names(cfg, sc, title), title_key=title_key(title), layout=tracks.layout_key(title, cfg.languages),
                   preset_name=preset_name, expected_duration=title.duration,
                   delete_raw=cfg.behavior.delete_raw_after_encode, label=dst.stem, kind="movie",
                   flag=o["flag"], extra_languages=list(opts.extra_languages), **_track_fields(choice),
@@ -1824,6 +1834,7 @@ def _rip_series(cfg, tools, queue, opts, ui, sc, extra, store, session, db_clien
             job = Job(src=str(raw), dst=str(dst), preset_file=str(film["preset_file"]),
                       preset_name=film["preset_name"], disc_key=key, title_key=title_key(plan.title),
                       original_language=film["original"], title_tag=film["title_tag"],
+                      chapter_names=_chapter_names(cfg, sc, plan.title),
                       layout=tracks.layout_key(plan.title, cfg.languages), expected_duration=plan.title.duration,
                       delete_raw=cfg.behavior.delete_raw_after_encode, label=dst.stem, kind="movie",
                       flag=film["flag"], extra_languages=list(opts.extra_languages), **_track_fields(choice))
@@ -1842,6 +1853,7 @@ def _rip_series(cfg, tools, queue, opts, ui, sc, extra, store, session, db_clien
         job = Job(src=str(raw), dst=str(dst), preset_file=str(preset_file), preset_name=preset_name,
                   disc_key=key, title_key=title_key(plan.title), original_language=session.original_language,
                   title_tag=_episode_title_tag(session, plan), layout=tracks.layout_key(plan.title, cfg.languages),
+                  chapter_names=_chapter_names(cfg, sc, plan.title),
                   expected_duration=plan.title.duration, delete_raw=cfg.behavior.delete_raw_after_encode,
                   label=f"{session.show} {plan.code}" + (f" {plan.episode_title}" if plan.episode_title else ""),
                   kind=plan.kind, review=key if hold else "", extra_languages=list(opts.extra_languages),

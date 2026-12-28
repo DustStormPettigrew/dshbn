@@ -123,6 +123,7 @@ it rips, ejects and encodes in the background while you put in the next one.
 - **Forced subtitles** (signs and foreign lines only) are kept or dropped as you like.
 - **Black-and-white films are encoded in grayscale**, found by looking at a few frames with VLC.
 - **Correct audio track names** in the finished file ("English AAC 2.0", not the disc's "Surround 5.1").
+- **Chapter names from TheDiscDB** ("Main Titles", "The Nostromo") instead of "Chapter 1", when TheDiscDB has them.
 
 ### Works unattended, safely
 - **Watch mode**: insert a disc, it rips, ejects and encodes in the background while you put in the next.

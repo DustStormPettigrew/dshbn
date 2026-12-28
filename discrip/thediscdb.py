@@ -41,7 +41,7 @@ FETCH_TIMEOUT = 15
 TREE_MAX_AGE = 24 * 3600
 NEGATIVE_MAX_AGE = 7 * 24 * 3600   # re-ask about unknown discs after a week
 MAX_FALLBACK_FILES = 12
-CACHE_VERSION = 3          # 2: episode ranges, release slug, disc number; 3: number of discs in the release
+CACHE_VERSION = 4          # 2: episode ranges, release slug, disc number; 3: number of discs in the release; 4: chapter names
 
 IDENTIFY_QUERY = """query Identify($h: String!) {
   mediaItems(first: 5, where: { releases: { some: { discs: { some: { contentHash: { eq: $h } } } } } }) {
@@ -148,6 +148,7 @@ class DbTitle:
     season: int | None = None   # series discs
     episode: int | None = None
     episode_last: int | None = None   # a title holding several episodes: "8-14" -> episode 8, last 14
+    chapters: list[str] = field(default_factory=list)   # chapter names in order, when TheDiscDB has them
 
     @property
     def episode_count(self) -> int:
@@ -201,7 +202,8 @@ class DbDisc:
     @classmethod
     def from_json(cls, d: dict) -> "DbDisc":
         d = dict(d)
-        d["titles"] = [DbTitle(**t) for t in d.get("titles", [])]
+        known_t = set(DbTitle.__dataclass_fields__)
+        d["titles"] = [DbTitle(**{k: v for k, v in t.items() if k in known_t}) for t in d.get("titles", [])]
         known = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in d.items() if k in known})
 
@@ -222,6 +224,7 @@ def parse_repo_disc(data: dict) -> list[DbTitle]:
             season=_opt_int(item.get("Season")),
             episode=_episode_range(item.get("Episode"))[0],
             episode_last=_episode_range(item.get("Episode"))[1],
+            chapters=_chapter_names(item.get("Chapters"), "Index", "Title"),
         ))
     return out
 
@@ -241,8 +244,18 @@ def parse_api_titles(titles: list[dict]) -> list[DbTitle]:
             season=_opt_int(item.get("season") or t.get("season")),
             episode=_episode_range(item.get("episode") or t.get("episode"))[0],
             episode_last=_episode_range(item.get("episode") or t.get("episode"))[1],
+            chapters=_chapter_names(item.get("chapters"), "index", "title"),
         ))
     return out
+
+
+def _chapter_names(chapters, index_key: str, title_key: str) -> list[str]:
+    """[{Index, Title}, ...] -> names in chapter order ("" where one has no name)."""
+    if not isinstance(chapters, list):
+        return []
+    rows = [c for c in chapters if isinstance(c, dict)]
+    rows.sort(key=lambda c: _opt_int(c.get(index_key)) or 0)
+    return [str(c.get(title_key) or "").strip() for c in rows]
 
 
 def _episode_range(v) -> tuple[int | None, int | None]:

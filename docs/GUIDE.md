@@ -173,10 +173,15 @@ guessing.
   session and used for the rest of its discs, also in `watch` mode. The Series tab says what you answered;
   **Ask again** there makes the next disc ask again. **Extra language…** still adds a language to one disc.
 
-### Audio track names
+### Audio track and chapter names
 HandBrake keeps the disc's track names ("Surround 5.1") even when your preset turns the track into stereo AAC.
 After each encode DiscRip names the audio tracks after what is really in them ("English AAC 2.0"), without
 re-encoding. `discrip names <file or folder>` does the same for files you already have (MKV only).
+
+When TheDiscDB knows the disc and has names for a title's chapters, the finished file's chapters get those
+names too ("Main Titles", "The Nostromo") instead of "Chapter 1", "Chapter 2". Only the names change, with
+MKVToolNix, and only when the file has exactly as many chapters as TheDiscDB lists; an episode cut out of a
+longer title keeps its own. `[thediscdb] chapter_names = false` turns it off.
 
 ### TMDB and IMDb (optional)
 For names TheDiscDB doesn't have (episode titles, and films it doesn't know), get a free API key or

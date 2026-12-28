@@ -22,6 +22,14 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
   DiscRip now reads the image's file list itself (Blu-ray UDF 2.50 with or without a metadata partition,
   DVD UDF 1.02): a few kilobytes, no mounting, no decryption. If an image can't be read that way, 7-Zip's
   listing is used when 7-Zip is installed. `discrip scan --drive iso:<file>` shows the result.
+## Unreleased (feature/chapter-names)
+
+### Added
+- **Chapter names from TheDiscDB.** When TheDiscDB names a title's chapters, the finished file's chapters
+  get those names instead of "Chapter 1", "Chapter 2" (MKV, with MKVToolNix). The chapter times stay as
+  they are and nothing is re-encoded; a file whose chapter count differs from TheDiscDB's is left alone.
+  `[thediscdb] chapter_names = false` turns it off. TheDiscDB results already in the cache are looked up
+  again once, to pick up the names.
 
 ## v0.12.2.1 — 2026-12-13
 
