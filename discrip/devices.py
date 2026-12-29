@@ -48,8 +48,8 @@ DEVICES: dict[str, Device] = {d.key: d for d in (
     Device("xbox-one-s", "Xbox One S", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
            note="Plex says the One S can show 4K, but its notes don't cover HDR or 10-bit, so 8-bit SDR is used. "
-                "Tested in Plex: 4K HEVC Main 10 HDR didn't play; AC-3 5.1, DTS 5.1 and an AAC 7.1 file played, "
-                "but an AAC 5.1 file didn't, so surround AAC is avoided.",
+                "Tested in Plex: 4K HEVC Main 10 HDR didn't play; AC-3 5.1, DTS 5.1, stereo AAC and two AAC 7.1 "
+                "files played, but four AAC 5.1 files didn't, so surround AAC is avoided.",
            subtitles_block_uhd=True, aac_surround=False),
     Device("xbox-one-x", "Xbox One X", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
