@@ -41,10 +41,6 @@ class GuiTests(unittest.TestCase):
         no_mount = mock.patch("discrip.discid.find_mount_point", return_value=None)   # never this PC's real drive
         no_mount.start()
         self.addCleanup(no_mount.stop)
-        # The fake disc's 34 GB title needs no real room on this PC's drive (a CI runner has less).
-        roomy = mock.patch("discrip.pipeline.check_space")
-        roomy.start()
-        self.addCleanup(roomy.stop)
         # A message box nobody answers would wait forever: note it, and fail the test at its end instead.
         self.boxes = []
         for kind in ("warning", "critical", "information"):
