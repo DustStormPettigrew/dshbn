@@ -60,7 +60,8 @@ class FFmpegProfile:
     audio_args: list[str] = field(default_factory=list)
     subtitles: str = "copy"            # copy | none
     stereo_copy: bool = False          # also a stereo AAC copy of the first audio track, for players without surround
-    surround_pair: bool = False        # a surround main track becomes AC-3 5.1 + AAC 5.1 (see main_audio_plan)
+    surround_pair: bool = False        # a surround main track becomes AC-3 5.1 + a second 5.1 track (see main_audio_plan)
+    pair_codec: str = "dts"            # the second 5.1 track: dts or aac
     extra_args: list[str] = field(default_factory=list)
 
 
@@ -121,6 +122,8 @@ def profile_from_toml(name: str, raw: dict, errors: list[str]) -> FFmpegProfile:
     prof = FFmpegProfile(name, **values)
     if prof.subtitles not in ("copy", "none"):
         errors.append(f"{where} subtitles must be \"copy\" or \"none\"")
+    if prof.pair_codec not in ("dts", "aac"):
+        errors.append(f"{where} pair_codec must be \"dts\" or \"aac\"")
     if prof.two_pass and not prof.bitrate:
         errors.append(f"{where} two_pass needs a bitrate (e.g. bitrate = \"6M\")")
     return prof
@@ -174,12 +177,14 @@ def is_lossless(s: dict) -> bool:
             or (codec == "dts" and "HD MA" in (s.get("profile") or "")))
 
 
-def main_audio_plan(info: dict, audio: list[dict]) -> list[tuple[dict, str]]:
+def main_audio_plan(info: dict, audio: list[dict], pair_codec: str = "dts") -> list[tuple[dict, str]]:
     """surround_pair: the tracks made from the main (first kept) audio track, as (source stream, how),
-    how being "ac3-copy", "ac3", "aac" (5.1) or "aac-stereo".
-    A surround main track gives AC-3 5.1 then AAC 5.1. When the disc also has an AC-3 track in the
-    same language beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is (no second lossy pass)
-    and the AAC is made from the lossless track. A stereo main track gives stereo AAC."""
+    how being "ac3-copy", "ac3", "dts-copy" (the DTS core, taken out of DTS or DTS-HD MA as it is),
+    "dts" (encoded), "aac" (5.1) or "aac-stereo".
+    A surround main track gives AC-3 5.1 then DTS 5.1 (or AAC 5.1 with pair_codec "aac"). When the disc
+    also has an AC-3 track in the same language beside a TrueHD or DTS-HD MA one, that AC-3 is kept as
+    it is (no second lossy pass), and the second track comes from the lossless one. A stereo main track
+    gives stereo AAC."""
     main = audio[0]
     if int(main.get("channels") or 0) <= 2:
         return [(main, "aac-stereo")]
@@ -190,9 +195,13 @@ def main_audio_plan(info: dict, audio: list[dict]) -> list[tuple[dict, str]]:
         ac3 = next((s for s in info.get("streams") or [] if s.get("codec_type") == "audio"
                     and s.get("codec_name") == "ac3" and _lang(s) == _lang(main)
                     and int(s.get("channels") or 0) > 2), None)
+    if pair_codec == "dts":
+        second = "dts-copy" if best.get("codec_name") == "dts" else "dts"
+    else:
+        second = "aac"
     if ac3 is not None:
-        return [(ac3, "ac3-copy"), (best, "aac")]
-    return [(best, "ac3"), (best, "aac")]
+        return [(ac3, "ac3-copy"), (best, second)]
+    return [(best, "ac3"), (best, second)]
 
 
 def hdr10_metadata(ffprobe: Tool, src: Path) -> str:
@@ -326,7 +335,7 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
     acodec: list[str] = []
     pair: list[tuple[dict, str]] = []
     if profile.surround_pair and audio:
-        pair = main_audio_plan(info, audio)
+        pair = main_audio_plan(info, audio, profile.pair_codec)
         used = {id(src_s) for src_s, _ in pair}
         audio = [s for s in audio if id(s) not in used]          # the rest (commentary, other languages)
         for n, (s, how) in enumerate(pair):
@@ -336,6 +345,11 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
             elif how == "ac3":
                 acodec += [f"-c:a:{n}", "ac3", f"-b:a:{n}", "640k", f"-ac:a:{n}", "6",
                            f"-metadata:s:a:{n}", "title=AC-3 5.1"]
+            elif how == "dts-copy":           # the DTS core of DTS-HD MA, untouched (about 1.5 Mbit/s)
+                acodec += [f"-c:a:{n}", "copy", f"-bsf:a:{n}", "dca_core", f"-metadata:s:a:{n}", "title=DTS 5.1"]
+            elif how == "dts":                # FFmpeg's DTS encoder is marked experimental; full DTS rate
+                acodec += [f"-c:a:{n}", "dca", f"-strict:a:{n}", "-2", f"-b:a:{n}", "1509k",
+                           f"-filter:a:{n}", "aformat=channel_layouts=5.1(side)", f"-metadata:s:a:{n}", "title=DTS 5.1"]
             elif how == "aac":
                 acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-filter:a:{n}", AAC_51,
                            f"-metadata:s:a:{n}", "title=AAC 5.1"]

@@ -123,9 +123,11 @@ is HD, more is UHD. `discrip devices --list` shows the devices it knows; `--use 
 xbox-series=dvd,hd,uhd --write` answers the questions on the command line.
 
 When every picked device plays AC-3, a surround film gets two tracks: AC-3 5.1 (the default, which
-plays everywhere here) and AAC 5.1 (for players that prefer AAC; the Xbox One S doesn't play AAC 5.1).
-If the disc has an AC-3 track beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is and the AAC
-is made from the lossless track. A stereo film gets one stereo AAC track. Commentary and other
+plays everywhere here) and DTS 5.1. A disc with DTS or DTS-HD MA gives its DTS core as it is (about
+1.5 Mbit/s); other discs get DTS made by FFmpeg's DTS encoder, which FFmpeg marks as experimental.
+`pair_codec = "aac"` on a profile makes the second track AAC 5.1 instead. If the disc has an AC-3 track
+beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is and the second track comes from the
+lossless one. A stereo film gets one stereo AAC track. Commentary and other
 languages follow after. In config.toml this is `surround_pair = true` on a profile.
 Any AAC 5.1 track DiscRip makes uses AAC's standard 5.1 layout. Blu-ray audio is "5.1(side)", which
 FFmpeg's AAC encoder (also used by HandBrake and Shutter Encoder) otherwise stores with a custom channel

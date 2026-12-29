@@ -5,8 +5,9 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
 ## Unreleased (feature/device-profiles)
 
 ### Added
-- Surround films get AC-3 5.1 and AAC 5.1 (`surround_pair`); a disc's own AC-3 is kept beside a lossless
-  track, and the AAC comes from the lossless one. Stereo films get stereo AAC.
+- Surround films get AC-3 5.1 and DTS 5.1 (`surround_pair`, `pair_codec = "dts"` or `"aac"`); a disc's own
+  AC-3 is kept beside a lossless track, a DTS disc gives its DTS core as it is, and other discs get DTS
+  made from the lossless track. Stereo films get stereo AAC.
 - AAC 5.1 is written with AAC's standard 5.1 layout, not a custom channel map that Plex apps on Apple TV
   and Xbox don't play.
 - **`discrip devices`: profiles for the devices you watch on.** You say which devices you use (Apple TV HD or

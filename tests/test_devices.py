@@ -109,9 +109,10 @@ class ProfileChoiceTests(unittest.TestCase):
         self.assertEqual([fe.tier(h) for h in (480, 576, 720, 1080, 1088, 2160, 0)],
                          ["dvd", "dvd", "hd", "hd", "hd", "uhd", "hd"])
 
-    def _audio_cmd(self, streams):
+    def _audio_cmd(self, streams, pair_codec="aac"):
         info = {"streams": [{"index": 0, "codec_type": "video", "codec_name": "h264", "height": 1080}, *streams]}
-        prof = fe.FFmpegProfile("t", audio_codec="ac3", audio_bitrate="640k", audio_channels=6, surround_pair=True)
+        prof = fe.FFmpegProfile("t", audio_codec="ac3", audio_bitrate="640k", audio_channels=6, surround_pair=True,
+                                pair_codec=pair_codec)
         tool = Tool("ffmpeg", ("ffmpeg",))
         return fe.build_commands(tool, prof, Path("in.mkv"), Path("out.mkv"), info, ["eng"], ["eng"])[-1]
 
@@ -147,22 +148,37 @@ class ProfileChoiceTests(unittest.TestCase):
                             "-map", "0:v", "-map", "[o]", "-c:v", "libx264", "-c:a", "flac",
                             "-metadata:s:a:0", "language=eng", str(src)], check=True)
             info = fe.probe(Tool("ffprobe", ("ffprobe",)), src)
-            prof = fe.FFmpegProfile("t", preset="ultrafast", audio_codec="ac3", audio_bitrate="640k",
-                                    audio_channels=6, surround_pair=True)
-            [cmd] = fe.build_commands(Tool("ffmpeg", ("ffmpeg",)), prof, src, dst, info, ["eng"], [])
-            subprocess.run([c for c in cmd if c not in ("-progress", "pipe:1")], check=True, capture_output=True)
-            out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-                                  "stream=codec_name,channel_layout", "-of", "csv=p=0", str(dst)],
-                                 capture_output=True, text=True, check=True).stdout.split()
-            self.assertEqual(out, ["ac3,5.1(side)", "aac,5.1"])
+            for pair_codec, second in (("aac", "aac,5.1"), ("dts", "dts,5.1(side)")):
+                prof = fe.FFmpegProfile("t", preset="ultrafast", audio_codec="ac3", audio_bitrate="640k",
+                                        audio_channels=6, surround_pair=True, pair_codec=pair_codec)
+                [cmd] = fe.build_commands(Tool("ffmpeg", ("ffmpeg",)), prof, src, dst, info, ["eng"], [])
+                subprocess.run([c for c in cmd if c not in ("-progress", "pipe:1")], check=True,
+                               capture_output=True)
+                out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                                      "stream=codec_name,channel_layout", "-of", "csv=p=0", str(dst)],
+                                     capture_output=True, text=True, check=True).stdout.split()
+                self.assertEqual(out, ["ac3,5.1(side)", second])
 
     def test_surround_pair_dts_hd_ma(self):
         info = {"streams": [{"index": 1, "codec_type": "audio", "codec_name": "dts", "profile": "DTS-HD MA",
                              "channels": 6, "tags": {"language": "eng"}},
                             {"index": 2, "codec_type": "audio", "codec_name": "ac3", "channels": 6,
                              "tags": {"language": "eng"}}]}
-        plan = fe.main_audio_plan(info, info["streams"])
+        plan = fe.main_audio_plan(info, info["streams"], "aac")
         self.assertEqual([(s["index"], how) for s, how in plan], [(2, "ac3-copy"), (1, "aac")])
+        plan = fe.main_audio_plan(info, info["streams"])                          # DTS by default
+        self.assertEqual([(s["index"], how) for s, how in plan], [(2, "ac3-copy"), (1, "dts-copy")])
+
+    def test_surround_pair_dts(self):
+        truehd = [{"index": 1, "codec_type": "audio", "codec_name": "truehd", "channels": 8,
+                   "tags": {"language": "eng"}}]
+        cmd = " ".join(self._audio_cmd(truehd, "dts"))
+        self.assertIn("-c:a:0 ac3 -b:a:0 640k -ac:a:0 6", cmd)
+        self.assertIn("-c:a:1 dca -strict:a:1 -2 -b:a:1 1509k -filter:a:1 aformat=channel_layouts=5.1(side)", cmd)
+        dts_ma = [{"index": 1, "codec_type": "audio", "codec_name": "dts", "profile": "DTS-HD MA", "channels": 6,
+                   "tags": {"language": "eng"}}]
+        cmd = " ".join(self._audio_cmd(dts_ma, "dts"))
+        self.assertIn("-c:a:1 copy -bsf:a:1 dca_core", cmd)
 
     def test_surround_pair_stereo_disc(self):
         cmd = " ".join(self._audio_cmd([{"index": 1, "codec_type": "audio", "codec_name": "ac3", "channels": 2,

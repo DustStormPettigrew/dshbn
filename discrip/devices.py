@@ -179,7 +179,8 @@ def describe(prof: FFmpegProfile) -> str:
     audio = {"eac3": "E-AC-3", "ac3": "AC-3", "aac": "AAC"}.get(prof.audio_codec, prof.audio_codec)
     ch = {6: "5.1", 2: "stereo"}.get(prof.audio_channels, "")
     if prof.surround_pair:
-        return f"{codec} {bits} {hdr}, {size}; AC-3 5.1 + AAC 5.1 (stereo AAC from a stereo disc)"
+        second = {"dts": "DTS", "aac": "AAC"}.get(prof.pair_codec, prof.pair_codec)
+        return f"{codec} {bits} {hdr}, {size}; AC-3 5.1 + {second} 5.1 (stereo AAC from a stereo disc)"
     return f"{codec} {bits} {hdr}, {size}; {audio} {ch}".strip() + (" + stereo AAC" if prof.stereo_copy else "")
 
 
