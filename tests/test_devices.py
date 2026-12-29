@@ -26,7 +26,7 @@ class PlanTests(unittest.TestCase):
         for t in ("dvd", "hd"):
             p = by[t].profile
             self.assertEqual((p.video_codec, p.pixel_format, p.hdr_to_sdr), ("libx264", "yuv420p", True))
-            self.assertEqual((p.audio_codec, p.audio_channels, p.stereo_copy), ("ac3", 6, True))
+            self.assertEqual((p.audio_codec, p.surround_pair, p.stereo_copy), ("ac3", True, False))
         self.assertEqual(by["hd"].profile.max_height, 1080)
         self.assertEqual(by["dvd"].profile.max_height, 0)             # a DVD stays its own size
 
@@ -108,6 +108,46 @@ class ProfileChoiceTests(unittest.TestCase):
     def test_source_type_from_the_picture(self):
         self.assertEqual([fe.tier(h) for h in (480, 576, 720, 1080, 1088, 2160, 0)],
                          ["dvd", "dvd", "hd", "hd", "hd", "uhd", "hd"])
+
+    def _audio_cmd(self, streams):
+        info = {"streams": [{"index": 0, "codec_type": "video", "codec_name": "h264", "height": 1080}, *streams]}
+        prof = fe.FFmpegProfile("t", audio_codec="ac3", audio_bitrate="640k", audio_channels=6, surround_pair=True)
+        tool = Tool("ffmpeg", ("ffmpeg",))
+        return fe.build_commands(tool, prof, Path("in.mkv"), Path("out.mkv"), info, ["eng"], ["eng"])[-1]
+
+    def test_surround_pair_from_one_track(self):
+        cmd = " ".join(self._audio_cmd([{"index": 1, "codec_type": "audio", "codec_name": "dts", "channels": 6,
+                                         "tags": {"language": "eng"}}]))
+        self.assertIn("-map 0:1 -map 0:1", cmd)
+        self.assertIn("-c:a:0 ac3 -b:a:0 640k -ac:a:0 6", cmd)
+        self.assertIn("-c:a:1 aac -b:a:1 384k -ac:a:1 6", cmd)
+        self.assertIn("-disposition:a:0 default", cmd)
+        self.assertNotIn("-c:a:2", cmd)
+
+    def test_surround_pair_keeps_the_discs_ac3_and_uses_the_lossless_track(self):
+        cmd = " ".join(self._audio_cmd([
+            {"index": 1, "codec_type": "audio", "codec_name": "truehd", "channels": 8, "tags": {"language": "eng"}},
+            {"index": 2, "codec_type": "audio", "codec_name": "ac3", "channels": 6, "tags": {"language": "eng"}},
+            {"index": 3, "codec_type": "audio", "codec_name": "ac3", "channels": 2, "tags": {"language": "eng",
+                                                                                          "title": "Commentary"}}]))
+        self.assertIn("-map 0:2 -map 0:1 -map 0:3", cmd)              # AC-3 kept, AAC from TrueHD, commentary
+        self.assertIn("-c:a:0 copy", cmd)
+        self.assertIn("-c:a:1 aac -b:a:1 384k -ac:a:1 6", cmd)
+        self.assertIn("-c:a:2 ac3", cmd)
+
+    def test_surround_pair_dts_hd_ma(self):
+        info = {"streams": [{"index": 1, "codec_type": "audio", "codec_name": "dts", "profile": "DTS-HD MA",
+                             "channels": 6, "tags": {"language": "eng"}},
+                            {"index": 2, "codec_type": "audio", "codec_name": "ac3", "channels": 6,
+                             "tags": {"language": "eng"}}]}
+        plan = fe.main_audio_plan(info, info["streams"])
+        self.assertEqual([(s["index"], how) for s, how in plan], [(2, "ac3-copy"), (1, "aac")])
+
+    def test_surround_pair_stereo_disc(self):
+        cmd = " ".join(self._audio_cmd([{"index": 1, "codec_type": "audio", "codec_name": "ac3", "channels": 2,
+                                         "tags": {"language": "eng"}}]))
+        self.assertIn("-c:a:0 aac -b:a:0 192k -ac:a:0 2", cmd)
+        self.assertNotIn("-c:a:1", cmd)
 
     def test_stereo_copy_track(self):
         info = {"streams": [{"index": 0, "codec_type": "video", "height": 1080},

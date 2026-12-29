@@ -99,7 +99,8 @@ def profile_for(tier: str, devices: list[Device]) -> tuple[FFmpegProfile, list[s
                              max_height=height, hdr_to_sdr=not keep_hdr,
                              video_args=["-x265-params", "hdr10=1:hdr10-opt=1:repeat-headers=1"] if keep_hdr else [],
                              audio_codec=audio, audio_bitrate="640k" if audio != "aac" else "192k",
-                             audio_channels=6 if audio != "aac" else aac_channels, stereo_copy=audio != "aac")
+                             audio_channels=6 if audio != "aac" else aac_channels, stereo_copy=False,
+                             surround_pair=audio == "ac3")
         if not keep_hdr:
             no_hdr = ", ".join(d.name for d in devices if not (d.hdr10 and d.ten_bit))
             notes.append(f"HDR is turned into SDR for {no_hdr}.")
@@ -108,7 +109,8 @@ def profile_for(tier: str, devices: list[Device]) -> tuple[FFmpegProfile, list[s
                              preset="slow", pixel_format="yuv420p", max_height=height if tier != "dvd" else 0,
                              hdr_to_sdr=True, video_args=["-profile:v", "high", "-level:v", "4.1"],
                              audio_codec=audio, audio_bitrate="640k" if audio != "aac" else "192k",
-                             audio_channels=6 if audio != "aac" else aac_channels, stereo_copy=audio != "aac")
+                             audio_channels=6 if audio != "aac" else aac_channels, stereo_copy=False,
+                             surround_pair=audio == "ac3")
     if audio == "aac" and aac_channels == 2:
         notes.append("No surround format plays on every device: audio is stereo AAC.")
     if tier == "uhd" and any(d.subtitles_block_uhd for d in devices):
@@ -166,13 +168,15 @@ def config_changes(choices: list[Choice], copy: FFmpegProfile | None) -> dict[st
 
 
 def describe(prof: FFmpegProfile) -> str:
-    """'H.265 10-bit HDR, up to 2160p; E-AC-3 5.1 + stereo AAC' for showing a plan."""
+    """'H.265 10-bit HDR kept, up to 2160p; AC-3 5.1 + AAC 5.1 ...' for showing a plan."""
     codec = {"libx264": "H.264", "libx265": "H.265"}.get(prof.video_codec, prof.video_codec)
     bits = "10-bit" if "10" in (prof.pixel_format or "") else "8-bit"
     hdr = "SDR" if prof.hdr_to_sdr else "HDR kept"
     size = f"up to {prof.max_height}p" if prof.max_height else "its own size"
     audio = {"eac3": "E-AC-3", "ac3": "AC-3", "aac": "AAC"}.get(prof.audio_codec, prof.audio_codec)
     ch = {6: "5.1", 2: "stereo"}.get(prof.audio_channels, "")
+    if prof.surround_pair:
+        return f"{codec} {bits} {hdr}, {size}; AC-3 5.1 + AAC 5.1 (stereo AAC from a stereo disc)"
     return f"{codec} {bits} {hdr}, {size}; {audio} {ch}".strip() + (" + stereo AAC" if prof.stereo_copy else "")
 
 

@@ -60,6 +60,7 @@ class FFmpegProfile:
     audio_args: list[str] = field(default_factory=list)
     subtitles: str = "copy"            # copy | none
     stereo_copy: bool = False          # also a stereo AAC copy of the first audio track, for players without surround
+    surround_pair: bool = False        # a surround main track becomes AC-3 5.1 + AAC 5.1 (see main_audio_plan)
     extra_args: list[str] = field(default_factory=list)
 
 
@@ -105,7 +106,7 @@ def profile_from_toml(name: str, raw: dict, errors: list[str]) -> FFmpegProfile:
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 errors.append(f"{where} {key} must be a whole number")
                 continue
-        elif key in ("two_pass", "hdr_to_sdr", "stereo_copy"):
+        elif key in ("two_pass", "hdr_to_sdr", "stereo_copy", "surround_pair"):
             if not isinstance(value, bool):
                 errors.append(f"{where} {key} must be true or false")
                 continue
@@ -158,6 +159,36 @@ def pick_streams(info: dict, audio_langs: list[str], sub_langs: list[str], audio
     else:
         keep_s = [s for s in subs if _lang(s) in sub_langs]
     return video, keep_a, keep_s
+
+
+LOSSLESS_AUDIO = ("truehd", "mlp", "flac", "alac")
+
+
+def is_lossless(s: dict) -> bool:
+    codec = s.get("codec_name") or ""
+    return (codec in LOSSLESS_AUDIO or codec.startswith("pcm_")
+            or (codec == "dts" and "HD MA" in (s.get("profile") or "")))
+
+
+def main_audio_plan(info: dict, audio: list[dict]) -> list[tuple[dict, str]]:
+    """surround_pair: the tracks made from the main (first kept) audio track, as (source stream, how),
+    how being "ac3-copy", "ac3", "aac" (5.1) or "aac-stereo".
+    A surround main track gives AC-3 5.1 then AAC 5.1. When the disc also has an AC-3 track in the
+    same language beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is (no second lossy pass)
+    and the AAC is made from the lossless track. A stereo main track gives stereo AAC."""
+    main = audio[0]
+    if int(main.get("channels") or 0) <= 2:
+        return [(main, "aac-stereo")]
+    lossless = next((s for s in audio if is_lossless(s) and _lang(s) == _lang(main)), None)
+    best = lossless or main
+    ac3 = None
+    if lossless is not None:
+        ac3 = next((s for s in info.get("streams") or [] if s.get("codec_type") == "audio"
+                    and s.get("codec_name") == "ac3" and _lang(s) == _lang(main)
+                    and int(s.get("channels") or 0) > 2), None)
+    if ac3 is not None:
+        return [(ac3, "ac3-copy"), (best, "aac")]
+    return [(best, "ac3"), (best, "aac")]
 
 
 def hdr10_metadata(ffprobe: Tool, src: Path) -> str:
@@ -289,7 +320,26 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
             vcodec += profile.video_args
     maps = ["-map", f"0:{video['index']}"]
     acodec: list[str] = []
-    for n, s in enumerate(audio):
+    pair: list[tuple[dict, str]] = []
+    if profile.surround_pair and audio:
+        pair = main_audio_plan(info, audio)
+        used = {id(src_s) for src_s, _ in pair}
+        audio = [s for s in audio if id(s) not in used]          # the rest (commentary, other languages)
+        for n, (s, how) in enumerate(pair):
+            maps += ["-map", f"0:{s['index']}"]
+            if how == "ac3-copy":
+                acodec += [f"-c:a:{n}", "copy", f"-metadata:s:a:{n}", "title=AC-3 5.1"]
+            elif how == "ac3":
+                acodec += [f"-c:a:{n}", "ac3", f"-b:a:{n}", "640k", f"-ac:a:{n}", "6",
+                           f"-metadata:s:a:{n}", "title=AC-3 5.1"]
+            elif how == "aac":
+                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-ac:a:{n}", "6",
+                           f"-metadata:s:a:{n}", "title=AAC 5.1"]
+            else:
+                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",
+                           f"-metadata:s:a:{n}", "title=Stereo"]
+            acodec += [f"-disposition:a:{n}", "default" if n == 0 else "0"]
+    for n, s in enumerate(audio, start=len(pair)):
         maps += ["-map", f"0:{s['index']}"]
         if profile.audio_codec == "copy":
             acodec += [f"-c:a:{n}", "copy"]
@@ -300,7 +350,7 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
         channels = int(s.get("channels") or 0)
         if profile.audio_channels and channels > profile.audio_channels:
             acodec += [f"-ac:a:{n}", str(profile.audio_channels)]
-    if profile.stereo_copy and audio:           # players without surround pick this one
+    if profile.stereo_copy and audio and not pair:     # players without surround pick this one
         n = len(audio)
         maps += ["-map", f"0:{audio[0]['index']}"]
         acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",

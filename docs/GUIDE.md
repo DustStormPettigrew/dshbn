@@ -122,9 +122,11 @@ encode then picks the profile by the size of the source's picture: 576 lines or 
 is HD, more is UHD. `discrip devices --list` shows the devices it knows; `--use apple-tv-hd=dvd,hd --use
 xbox-series=dvd,hd,uhd --write` answers the questions on the command line.
 
-Every profile makes the surround track AC-3 5.1 when every picked device plays it (else E-AC-3; else AAC 5.1
-where every device plays surround AAC, which Xbox doesn't; else stereo AAC) and adds a stereo AAC copy of the
-first audio track. UHD stays 10-bit H.265 with HDR10 (its
+When every picked device plays AC-3, a surround film gets two tracks: AC-3 5.1 (the default, which
+plays everywhere here) and AAC 5.1 (for players that prefer AAC; the Xbox One S doesn't play AAC 5.1).
+If the disc has an AC-3 track beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is and the AAC
+is made from the lossless track. A stereo film gets one stereo AAC track. Commentary and other
+languages follow after. In config.toml this is `surround_pair = true` on a profile. UHD stays 10-bit H.265 with HDR10 (its
 mastering data included) when every UHD device shows HDR10, and is tone-mapped to SDR otherwise.
 
 When some devices play HD but not UHD, UHD films also get a 1080p H.264 copy (`[ffmpeg] uhd_copy_profile`):
