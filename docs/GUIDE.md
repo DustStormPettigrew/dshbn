@@ -122,6 +122,12 @@ encode then picks the profile by the size of the source's picture: 576 lines or 
 is HD, more is UHD. `discrip devices --list` shows the devices it knows; `--use apple-tv-hd=dvd,hd --use
 xbox-series=dvd,hd,uhd --write` answers the questions on the command line.
 
+It knows Apple TV HD and 4K, Xbox One, One S, One X and Series X|S, a PC with Plex HTPC, Roku (HD and 4K),
+Fire TV (1080p and 4K), Chromecast with Google TV (HD and 4K) and Google TV Streamer, PlayStation 4 and 5,
+Nvidia Shield, and LG (webOS) and Samsung (Tizen) 4K TVs. The wizard lists them by number and asks for the
+ones you use. Devices marked "not tested yet" come only from the makers' specifications, Plex's pages and
+Plex forum reports, so play one file on them before you encode a whole library.
+
 When every picked device plays AC-3, a surround film gets two tracks: AC-3 5.1 (the default, which
 plays everywhere here) and AAC 5.1. `pair_codec = "dts"` on a profile makes the second track DTS 5.1
 instead: a disc with DTS or DTS-HD MA gives its DTS core as it is (about 1.5 Mbit/s), other discs get

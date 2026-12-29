@@ -301,7 +301,7 @@ def cmd_devices(cfg, args) -> int:
     if args.list:
         for d in devices.DEVICES.values():
             print(f"{d.key:14}  {d.name}  (up to {d.max_height}p{', HEVC' if d.hevc else ''}"
-                  f"{', HDR10' if d.hdr10 else ''})")
+                  f"{', HDR10' if d.hdr10 else ''})" + ("  not tested yet" if d.note.startswith("UNTESTED") else ""))
         return 0
     try:
         use = devices.parse_use(args.use) if args.use else _ask_devices(devices)
@@ -345,10 +345,23 @@ def cmd_devices(cfg, args) -> int:
 
 def _ask_devices(devices) -> dict[str, list[str]]:
     """The wizard's questions: which devices, and which sources each should play."""
-    print("Which devices do you watch on? For each one you use, say which sources it should play:")
-    print("  d = DVD, h = HD Blu-ray, u = UHD (4K) Blu-ray, e.g. dh or dhu. Enter = you don't use it.\n")
+    listed = list(devices.DEVICES.values())
+    print("Which devices do you watch on?")
+    for n, d in enumerate(listed, 1):
+        print(f"  {n:2}. {d.name}" + ("  (not tested yet)" if d.note.startswith("UNTESTED") else ""))
+    while True:
+        picked = input("\nTheir numbers, e.g. 1,4,7: ").replace(" ", "").split(",")
+        try:
+            chosen = sorted({int(x) for x in picked if x})
+        except ValueError:
+            chosen = []
+        if chosen and all(1 <= n <= len(listed) for n in chosen):
+            break
+        print(f"  Use numbers from 1 to {len(listed)}, with commas between them")
+    print("\nFor each, say which sources it should play: d = DVD, h = HD Blu-ray, u = UHD (4K) Blu-ray,")
+    print("e.g. dh or dhu. Enter = none after all.\n")
     use: dict[str, list[str]] = {}
-    for d in devices.DEVICES.values():
+    for d in (listed[n - 1] for n in chosen):
         allowed = "dhu" if d.max_height >= 2160 else "dh"
         while True:
             answer = input(f"{d.name} [{allowed}]: ").strip().lower()

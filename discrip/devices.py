@@ -67,6 +67,67 @@ DEVICES: dict[str, Device] = {d.key: d for d in (
     Device("pc-plex-htpc", "PC with Plex HTPC or Plex for Windows", 2160, hevc=True, ten_bit=True, hdr10=True,
            audio=("eac3", "ac3"),
            source="Plex forum: Plex HTPC plays nearly every format, HDR10 yes, Dolby Vision and AV1 no"),
+    # Not tested on real devices yet: from the makers' specifications, Plex's pages and Plex forum reports.
+    Device("roku-hd", "Roku (HD models)", 1080, hevc=False, ten_bit=False, hdr10=False, audio=("ac3", "eac3"),
+           source="Roku developer streaming specifications (HEVC only on 4K models; multichannel AAC not on all)",
+           note="UNTESTED. AC-3 and E-AC-3 pass through to a receiver or soundbar; on TV speakers Plex may convert "
+                "them. Roku downmixes or skips AAC 5.1, so surround AAC is avoided.",
+           aac_surround=False),
+    Device("roku-4k", "Roku 4K (Ultra, Express 4K, Streaming Stick 4K, Roku TV 4K)", 2160, hevc=True,
+           ten_bit=True, hdr10=True, audio=("ac3", "eac3", "dts"),
+           source="Roku developer streaming specifications (4K HEVC up to level 5.1 and 25 Mbit/s, HDR10, "
+                  "Dolby Vision; DTS pass-through only)",
+           note="UNTESTED. HDR10 needs an HDR TV on HDMI 2.0a with HDCP 2.2. DTS only passes through to a "
+                "receiver. Roku downmixes or skips AAC 5.1, so surround AAC is avoided.",
+           aac_surround=False),
+    Device("fire-tv-hd", "Fire TV Stick (1080p: 3rd gen, Lite, HD)", 1080, hevc=True, ten_bit=True, hdr10=True,
+           audio=("ac3", "eac3"),
+           source="Amazon Fire TV developer specifications (H.265, HDR10, HLG; Dolby Digital and Digital+; "
+                  "AAC up to 6 channels)",
+           note="UNTESTED. Fire TV Sticks from before 2020 have no HDR and only 8-bit HEVC: pick Roku (HD models) "
+                "for those, which gives H.264 SDR."),
+    Device("fire-tv-4k", "Fire TV Stick 4K, 4K Max or Cube", 2160, hevc=True, ten_bit=True, hdr10=True,
+           audio=("ac3", "eac3"),
+           source="Amazon Fire TV developer specifications (4K60, HEVC, HDR10, HDR10+, Dolby Vision; Dolby "
+                  "Digital, Digital+, Atmos; DTS pass-through only on the 2023 models)",
+           note="UNTESTED. DTS passes through only on the 2023 Stick 4K and 4K Max."),
+    Device("google-tv-hd", "Chromecast with Google TV (HD)", 1080, hevc=True, ten_bit=True, hdr10=True,
+           audio=("ac3", "eac3"),
+           source="Google Chromecast specifications (1080p60; HDR10, HDR10+, HLG; Dolby Digital and Digital+ "
+                  "pass-through)",
+           note="UNTESTED. Google doesn't list its video codecs; HDR10 at 1080p means 10-bit HEVC or VP9."),
+    Device("google-tv-4k", "Chromecast with Google TV (4K) or Google TV Streamer", 2160, hevc=True, ten_bit=True,
+           hdr10=True, audio=("ac3", "eac3"),
+           source="Google Chromecast specifications (4K60; HDR10, HDR10+, Dolby Vision, HLG; Dolby Digital, "
+                  "Digital+, Atmos)",
+           note="UNTESTED. Some Plex users report 4K HEVC files that don't play directly on the Chromecast "
+                "with Google TV; test a file first."),
+    Device("playstation-4", "PlayStation 4 or 4 Pro", 1080, hevc=False, ten_bit=False, hdr10=False,
+           audio=("ac3",),
+           source="PlayStation media player support (MKV and MP4: H.264 with AAC); Plex forum",
+           note="UNTESTED. Kept to 1080p H.264 SDR, which the PlayStation media formats list."),
+    Device("playstation-5", "PlayStation 5", 2160, hevc=True, ten_bit=True, hdr10=True, audio=("ac3", "eac3"),
+           source="Plex forum reports: 4K HDR HEVC plays on PS5 with subtitles off; Sony lists only H.264 and VP9",
+           note="UNTESTED. Plex users report HEVC files that skip or won't play directly on PS5, worst with "
+                "subtitles on; test a file first.",
+           subtitles_block_uhd=True),
+    Device("nvidia-shield", "Nvidia Shield TV or Shield TV Pro", 2160, hevc=True, ten_bit=True, hdr10=True,
+           audio=("ac3", "eac3", "dts"),
+           source="NVIDIA Shield product pages (4K HDR, Dolby Atmos); Plex forum: passes TrueHD and DTS-HD "
+                  "through to a receiver",
+           note="UNTESTED. Plays nearly every format; TrueHD and DTS-HD pass through only to a receiver."),
+    Device("lg-webos", "LG TV (webOS, 4K models)", 2160, hevc=True, ten_bit=False, hdr10=False,
+           audio=("ac3", "dts"),
+           source="Plex media support for Smart TVs: LG (MKV and MP4: H.264, HEVC on 4K sets; AAC, AC-3, DTS; "
+                  "no E-AC-3 or TrueHD)",
+           note="UNTESTED. Plex's Smart TV notes don't cover HDR or 10-bit, so 8-bit SDR is used."),
+    Device("samsung-tizen", "Samsung TV (Tizen, 2016 or newer, 4K models)", 2160, hevc=True, ten_bit=False,
+           hdr10=False, audio=("ac3", "eac3", "dts"),
+           source="Plex media support for Smart TVs: Samsung 2016+ (MKV and MP4: H.264, HEVC; AAC, AC-3, "
+                  "E-AC-3, DTS; no TrueHD)",
+           note="UNTESTED. Plex's Smart TV notes don't cover HDR or 10-bit, so 8-bit SDR is used. Only the "
+                "default audio track plays directly, files may have at most 30 tracks, and 4K may be converted "
+                "to 1080p."),
 )}
 
 

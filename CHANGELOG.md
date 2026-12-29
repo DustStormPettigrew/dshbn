@@ -5,6 +5,9 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
 ## Unreleased (feature/device-profiles)
 
 ### Added
+- More devices for `discrip devices`: Roku (HD, 4K), Fire TV (1080p, 4K), Chromecast with Google TV (HD, 4K),
+  PlayStation 4 and 5, Nvidia Shield, LG and Samsung TVs, marked not tested yet. The wizard now asks for
+  the numbers of the devices you use, then the sources for each.
 - Surround films get AC-3 5.1 and AAC 5.1 (`surround_pair`; `pair_codec = "dts"` for DTS 5.1 instead); a
   disc's own AC-3 is kept beside a lossless track, the second track comes from the lossless one, and a DTS
   disc gives its DTS core as it is. Stereo films get stereo AAC.

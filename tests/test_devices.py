@@ -93,7 +93,8 @@ class WizardTests(unittest.TestCase):
         cfg = make_config(tmp)
         cfg.source = tmp / "config.toml"
         cfg.source.write_text('[paths]\nrip_dir = "r"   # mine\noutput_dir = "o"\n', encoding="utf-8")
-        answers = iter(["dh", "", "", "dhx", "dh", "", "dhu", "dhu", "y"])   # one wrong answer, asked again
+        answers = iter(["1,4,99", "1, 4, 6, 7",                       # a number that isn't listed, asked again
+                        "dh", "dhx", "dh", "dhu", "dhu", "y"])         # one wrong answer, asked again
         with mock.patch("builtins.input", lambda prompt="": next(answers)), mock.patch("builtins.print"):
             rc = cli.cmd_devices(cfg, argparse.Namespace(list=False, use=[], uhd_copy=None, write=False))
         self.assertEqual(rc, 0)
@@ -101,6 +102,26 @@ class WizardTests(unittest.TestCase):
         self.assertIn("# mine", text)                                    # the user's comments stay
         self.assertIn('uhd_copy_profile = "device-uhd-copy"', text)
         self.assertIn("[ffmpeg.profiles.device-uhd]", text)
+
+
+class NewDeviceTests(unittest.TestCase):
+    def test_every_device_is_sound(self):
+        for d in devices.DEVICES.values():
+            self.assertIn(d.max_height, (1080, 2160), d.key)
+            self.assertIn("ac3", d.audio, d.key)                           # every profile here makes AC-3 5.1
+            self.assertTrue(d.source, d.key)
+            self.assertFalse(d.hdr10 and not d.ten_bit, d.key)
+
+    def test_roku_and_shared_plans(self):
+        plan = devices.plan(devices.parse_use(["roku-hd=dvd,hd", "fire-tv-4k=dvd,hd,uhd", "lg-webos=hd,uhd"]))
+        hd = next(c for c in plan if c.tier == "hd")
+        self.assertEqual((hd.profile.video_codec, hd.profile.audio_codec, hd.profile.surround_pair),
+                         ("libx264", "ac3", True))
+        uhd = next(c for c in plan if c.tier == "uhd")
+        self.assertEqual(uhd.profile.video_codec, "libx265")
+        self.assertTrue(uhd.profile.hdr_to_sdr)                            # the LG TV gets SDR
+        with self.assertRaises(ValueError):
+            devices.parse_use(["playstation-4=uhd"])                       # 1080p only
 
 
 class ProfileChoiceTests(unittest.TestCase):
