@@ -162,6 +162,10 @@ def pick_streams(info: dict, audio_langs: list[str], sub_langs: list[str], audio
 
 
 LOSSLESS_AUDIO = ("truehd", "mlp", "flac", "alac")
+# Blu-ray 5.1 is "5.1(side)". FFmpeg's AAC encoder can't say that with AAC's standard 5.1 setting, so it
+# writes a custom channel map (a PCE) instead, and Plex's Apple TV and Xbox apps don't play such files.
+# Calling the surrounds "back" (the standard AAC 5.1 layout) keeps every channel where it was.
+AAC_51 = "aformat=channel_layouts=5.1"
 
 
 def is_lossless(s: dict) -> bool:
@@ -333,7 +337,7 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
                 acodec += [f"-c:a:{n}", "ac3", f"-b:a:{n}", "640k", f"-ac:a:{n}", "6",
                            f"-metadata:s:a:{n}", "title=AC-3 5.1"]
             elif how == "aac":
-                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-ac:a:{n}", "6",
+                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-filter:a:{n}", AAC_51,
                            f"-metadata:s:a:{n}", "title=AAC 5.1"]
             else:
                 acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",
@@ -348,7 +352,10 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
         if profile.audio_bitrate:
             acodec += [f"-b:a:{n}", profile.audio_bitrate]
         channels = int(s.get("channels") or 0)
-        if profile.audio_channels and channels > profile.audio_channels:
+        out_channels = min(channels, profile.audio_channels) if profile.audio_channels else channels
+        if profile.audio_codec == "aac" and out_channels == 6:
+            acodec += [f"-filter:a:{n}", AAC_51]
+        elif profile.audio_channels and channels > profile.audio_channels:
             acodec += [f"-ac:a:{n}", str(profile.audio_channels)]
     if profile.stereo_copy and audio and not pair:     # players without surround pick this one
         n = len(audio)

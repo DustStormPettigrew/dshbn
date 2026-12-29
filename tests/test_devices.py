@@ -120,7 +120,7 @@ class ProfileChoiceTests(unittest.TestCase):
                                          "tags": {"language": "eng"}}]))
         self.assertIn("-map 0:1 -map 0:1", cmd)
         self.assertIn("-c:a:0 ac3 -b:a:0 640k -ac:a:0 6", cmd)
-        self.assertIn("-c:a:1 aac -b:a:1 384k -ac:a:1 6", cmd)
+        self.assertIn("-c:a:1 aac -b:a:1 384k -filter:a:1 aformat=channel_layouts=5.1", cmd)
         self.assertIn("-disposition:a:0 default", cmd)
         self.assertNotIn("-c:a:2", cmd)
 
@@ -132,8 +132,29 @@ class ProfileChoiceTests(unittest.TestCase):
                                                                                           "title": "Commentary"}}]))
         self.assertIn("-map 0:2 -map 0:1 -map 0:3", cmd)              # AC-3 kept, AAC from TrueHD, commentary
         self.assertIn("-c:a:0 copy", cmd)
-        self.assertIn("-c:a:1 aac -b:a:1 384k -ac:a:1 6", cmd)
+        self.assertIn("-c:a:1 aac -b:a:1 384k -filter:a:1 aformat=channel_layouts=5.1", cmd)
         self.assertIn("-c:a:2 ac3", cmd)
+
+    def test_aac_51_has_the_standard_layout(self):
+        """A 5.1(side) source must not come out as AAC with a custom channel map (Plex apps fail on it)."""
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("needs ffmpeg")
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = Path(tmp, "s.mkv"), Path(tmp, "d.mkv")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:d=1",
+                            "-f", "lavfi", "-i", "sine=d=1", "-filter_complex",
+                            "[1]asplit=6[a][b][c][d][e][f];[a][b][c][d][e][f]join=inputs=6:channel_layout=5.1(side)[o]",
+                            "-map", "0:v", "-map", "[o]", "-c:v", "libx264", "-c:a", "flac",
+                            "-metadata:s:a:0", "language=eng", str(src)], check=True)
+            info = fe.probe(Tool("ffprobe", ("ffprobe",)), src)
+            prof = fe.FFmpegProfile("t", preset="ultrafast", audio_codec="ac3", audio_bitrate="640k",
+                                    audio_channels=6, surround_pair=True)
+            [cmd] = fe.build_commands(Tool("ffmpeg", ("ffmpeg",)), prof, src, dst, info, ["eng"], [])
+            subprocess.run([c for c in cmd if c not in ("-progress", "pipe:1")], check=True, capture_output=True)
+            out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                                  "stream=codec_name,channel_layout", "-of", "csv=p=0", str(dst)],
+                                 capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(out, ["ac3,5.1(side)", "aac,5.1"])
 
     def test_surround_pair_dts_hd_ma(self):
         info = {"streams": [{"index": 1, "codec_type": "audio", "codec_name": "dts", "profile": "DTS-HD MA",

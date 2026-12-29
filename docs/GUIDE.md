@@ -126,7 +126,11 @@ When every picked device plays AC-3, a surround film gets two tracks: AC-3 5.1 (
 plays everywhere here) and AAC 5.1 (for players that prefer AAC; the Xbox One S doesn't play AAC 5.1).
 If the disc has an AC-3 track beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is and the AAC
 is made from the lossless track. A stereo film gets one stereo AAC track. Commentary and other
-languages follow after. In config.toml this is `surround_pair = true` on a profile. UHD stays 10-bit H.265 with HDR10 (its
+languages follow after. In config.toml this is `surround_pair = true` on a profile.
+Any AAC 5.1 track DiscRip makes uses AAC's standard 5.1 layout. Blu-ray audio is "5.1(side)", which
+FFmpeg's AAC encoder (also used by HandBrake and Shutter Encoder) otherwise stores with a custom channel
+map that Plex's Apple TV and Xbox apps won't play. Relabelling the side surrounds as back keeps every
+channel where it was. UHD stays 10-bit H.265 with HDR10 (its
 mastering data included) when every UHD device shows HDR10, and is tone-mapped to SDR otherwise.
 
 When some devices play HD but not UHD, UHD films also get a 1080p H.264 copy (`[ffmpeg] uhd_copy_profile`):
