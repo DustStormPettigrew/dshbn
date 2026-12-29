@@ -59,6 +59,7 @@ class FFmpegProfile:
     audio_channels: int = 0            # most channels per track (6 = 5.1, 2 = stereo); 0 = as on the disc
     audio_args: list[str] = field(default_factory=list)
     subtitles: str = "copy"            # copy | none
+    stereo_copy: bool = False          # also a stereo AAC copy of the first audio track, for players without surround
     extra_args: list[str] = field(default_factory=list)
 
 
@@ -104,7 +105,7 @@ def profile_from_toml(name: str, raw: dict, errors: list[str]) -> FFmpegProfile:
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 errors.append(f"{where} {key} must be a whole number")
                 continue
-        elif key in ("two_pass", "hdr_to_sdr"):
+        elif key in ("two_pass", "hdr_to_sdr", "stereo_copy"):
             if not isinstance(value, bool):
                 errors.append(f"{where} {key} must be true or false")
                 continue
@@ -159,8 +160,74 @@ def pick_streams(info: dict, audio_langs: list[str], sub_langs: list[str], audio
     return video, keep_a, keep_s
 
 
+def hdr10_metadata(ffprobe: Tool, src: Path) -> str:
+    """The first frame's HDR10 mastering display and light levels as x265 settings
+    ("master-display=G(..)B(..)R(..)WP(..)L(..):max-cll=1000,400"), or "" when there are none.
+    FFmpeg passes the light levels to x265 by itself but not always the mastering display."""
+    r = proc.capture(ffprobe.cmd("-v", "error", "-select_streams", "v:0", "-show_frames", "-read_intervals", "%+#1",
+                                 "-show_entries", "frame=side_data_list", "-of", "json", src), timeout=120)
+    try:
+        frames = json.loads(r.stdout or "{}").get("frames") or []
+    except ValueError:
+        return ""
+    side = {d.get("side_data_type"): d for d in (frames[0].get("side_data_list") or [])} if frames else {}
+
+    def scaled(value, unit: int) -> int:
+        num, _, den = str(value).partition("/")
+        try:
+            return round(int(num) / int(den or 1) * unit)
+        except (ValueError, ZeroDivisionError):
+            return -1
+    out = []
+    md = side.get("Mastering display metadata")
+    if md:
+        c = {k: scaled(md.get(k), 50000) for k in ("green_x", "green_y", "blue_x", "blue_y", "red_x", "red_y",
+                                                    "white_point_x", "white_point_y")}
+        lum = scaled(md.get("max_luminance"), 10000), scaled(md.get("min_luminance"), 10000)
+        if min(*c.values(), *lum) >= 0:
+            out.append(f"master-display=G({c['green_x']},{c['green_y']})B({c['blue_x']},{c['blue_y']})"
+                       f"R({c['red_x']},{c['red_y']})WP({c['white_point_x']},{c['white_point_y']})L({lum[0]},{lum[1]})")
+    cll = side.get("Content light level metadata")
+    if cll and cll.get("max_content") is not None:
+        out.append(f"max-cll={int(cll.get('max_content') or 0)},{int(cll.get('max_average') or 0)}")
+    return ":".join(out)
+
+
+def with_x265_params(args: list[str], extra: str) -> list[str]:
+    """Add x265 settings to a list of FFmpeg arguments, joining an -x265-params that is already there."""
+    if not extra:
+        return list(args)
+    args = list(args)
+    if "-x265-params" in args:
+        i = args.index("-x265-params") + 1
+        args[i] = f"{args[i]}:{extra}" if args[i] else extra
+        return args
+    return [*args, "-x265-params", extra]
+
+
 def is_hdr(video: dict | None) -> bool:
     return bool(video) and (video.get("color_transfer") or "").lower() in HDR_TRANSFERS
+
+
+# --------------------------------------------------------------------------- source types
+
+TIERS = ("dvd", "hd", "uhd")
+
+
+def tier(height: int | None) -> str:
+    """dvd (576 lines or fewer), hd (up to 1080) or uhd (more), from the picture's height."""
+    h = int(height or 0)
+    if 0 < h <= 576:
+        return "dvd"
+    if h > 1088:
+        return "uhd"
+    return "hd"
+
+
+def video_height(info: dict) -> int:
+    v = next((s for s in info.get("streams") or [] if s.get("codec_type") == "video"
+              and not (s.get("disposition") or {}).get("attached_pic")), None)
+    return int((v or {}).get("height") or 0)
 
 
 # --------------------------------------------------------------------------- the command
@@ -180,7 +247,7 @@ def video_filters(profile: FFmpegProfile, video: dict | None) -> list[str]:
 def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, info: dict,
                    audio_langs: list[str], sub_langs: list[str], audio_tracks: list[int] | None = None,
                    subtitle_tracks: list[int] | None = None, passlog: Path | None = None,
-                   grayscale: bool = False) -> list[list[str]]:
+                   grayscale: bool = False, hdr10: str = "") -> list[list[str]]:
     """The ffmpeg command(s): one, or two for a two-pass encode (the first writes no file)."""
     video, audio, subs = pick_streams(info, audio_langs, sub_langs, audio_tracks, subtitle_tracks)
     if video is None:
@@ -212,7 +279,14 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
             vcodec += ["-pix_fmt", profile.pixel_format]
         if profile.hdr_to_sdr and is_hdr(video):
             vcodec += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
-        vcodec += profile.video_args
+        elif is_hdr(video) and profile.video_codec == "libx265":     # HDR kept: say so in the stream
+            vcodec += ["-color_primaries", video.get("color_primaries") or "bt2020",
+                       "-color_trc", video.get("color_transfer") or "smpte2084",
+                       "-colorspace", video.get("color_space") or "bt2020nc"]
+        if hdr10 and profile.video_codec == "libx265" and is_hdr(video) and not profile.hdr_to_sdr:
+            vcodec += with_x265_params(profile.video_args, hdr10)
+        else:
+            vcodec += profile.video_args
     maps = ["-map", f"0:{video['index']}"]
     acodec: list[str] = []
     for n, s in enumerate(audio):
@@ -226,6 +300,11 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
         channels = int(s.get("channels") or 0)
         if profile.audio_channels and channels > profile.audio_channels:
             acodec += [f"-ac:a:{n}", str(profile.audio_channels)]
+    if profile.stereo_copy and audio:           # players without surround pick this one
+        n = len(audio)
+        maps += ["-map", f"0:{audio[0]['index']}"]
+        acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",
+                   f"-metadata:s:a:{n}", "title=Stereo", f"-disposition:a:{n}", "0"]
     acodec += profile.audio_args
     scodec: list[str] = []
     for n, s in enumerate(subs):
@@ -244,13 +323,20 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
     for n in (1, 2):
         if profile.video_codec == "libx265":
             pass_args = ["-x265-params", f"pass={n}:stats={log_base}.log"]
+            if "-x265-params" in vcodec:             # one -x265-params only: the pass goes into it
+                i = vcodec.index("-x265-params") + 1
+                vcodec_n = [*vcodec[:i], f"{vcodec[i]}:pass={n}:stats={log_base}.log", *vcodec[i + 1:]]
+                pass_args = []
+            else:
+                vcodec_n = vcodec
         else:
             pass_args = ["-pass", str(n), "-passlogfile", log_base]
+            vcodec_n = vcodec
         if n == 1:
-            passes.append(ffmpeg.cmd(*head, "-map", f"0:{video['index']}", *vcodec, *pass_args, "-an", "-sn",
+            passes.append(ffmpeg.cmd(*head, "-map", f"0:{video['index']}", *vcodec_n, *pass_args, "-an", "-sn",
                                      "-progress", "pipe:1", "-nostats", "-f", "null", os.devnull))
         else:
-            passes.append(ffmpeg.cmd(*head, *maps, *vcodec, *pass_args, *acodec, *scodec, *tail, dst))
+            passes.append(ffmpeg.cmd(*head, *maps, *vcodec_n, *pass_args, *acodec, *scodec, *tail, dst))
     return passes
 
 
@@ -316,8 +402,11 @@ def encode(ffmpeg: Tool, ffprobe: Tool | None, profile: FFmpegProfile, src: Path
     info = probe(ffprobe, src)
     length = duration or float((info.get("format") or {}).get("duration") or 0)
     with tempfile.TemporaryDirectory(prefix="discrip-ffmpeg-") as work:
+        video = next((s for s in info.get("streams") or [] if s.get("codec_type") == "video"), None)
+        hdr10 = (hdr10_metadata(ffprobe, src) if profile.video_codec == "libx265" and not profile.hdr_to_sdr
+                 and is_hdr(video) else "")
         cmds = build_commands(ffmpeg, profile, src, tmp, info, audio_langs, sub_langs, audio_tracks,
-                              subtitle_tracks, Path(work) / "2pass", grayscale)
+                              subtitle_tracks, Path(work) / "2pass", grayscale, hdr10)
         state = Progress(length, len(cmds))
         tail: list[str] = []
 

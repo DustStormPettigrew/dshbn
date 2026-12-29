@@ -47,6 +47,8 @@ class Job:
     layout: str = ""              # the title's track layout (tracks.layout_key), for per-show memory
     original_language: str = ""   # the film's/show's original language: audio named "original"/"dub"
     title_tag: str = ""           # the file's own title (with the original-language title), if any
+    ffmpeg_profile: str = ""      # FFmpeg: this profile, not the one for the source type (a UHD film's 1080p copy)
+    source_tier: str = ""         # FFmpeg: "dvd" | "hd" | "uhd", from the raw file's picture (set by the encode)
     part: int = 0                 # a film split over two discs: this is part 1 or 2 of `whole`
     parts: int = 0
     whole: str = ""               # the joined file the parts become (filmlength.join_when_complete)
@@ -367,7 +369,14 @@ def _encode_with_ffmpeg(job: Job, cfg: Config, tools: Toolset, langs, src: Path,
                         on_progress: EncodeProgressFn | None) -> Path:
     """encode_job with FFmpeg and the [ffmpeg] profile for this kind of title."""
     from discrip import ffmpeg_encode
-    profile = cfg.ffmpeg.profile_for(job.kind)
+    if job.ffmpeg_profile and job.ffmpeg_profile in cfg.ffmpeg.profiles:
+        profile = cfg.ffmpeg.profiles[job.ffmpeg_profile]
+    else:
+        if tools.ffprobe is None:
+            raise ffmpeg_encode.FFmpegError("Encoding with FFmpeg needs ffprobe too (it comes with FFmpeg)")
+        job.source_tier = ffmpeg_encode.tier(ffmpeg_encode.video_height(ffmpeg_encode.probe(tools.ffprobe, src)))
+        profile = cfg.ffmpeg.profile_for(job.kind, job.source_tier)
+        log.info("%s: %s source, FFmpeg profile %r", Path(job.dst).name, job.source_tier.upper(), profile.name)
     work = work_path(cfg, job)
     job.work = str(work)
 
@@ -381,6 +390,29 @@ def _encode_with_ffmpeg(job: Job, cfg: Config, tools: Toolset, langs, src: Path,
         out.unlink(missing_ok=True)
         raise handbrake.HandBrakeError(f"{Path(job.dst).name}: the encode is empty")
     return out
+
+
+def version_path(path: str, label: str) -> str:
+    """'Alien (1979).mkv' -> 'Alien (1979) - 1080p.mkv': how Plex names versions of one film."""
+    if not path:
+        return path
+    p = Path(path)
+    return str(p.with_name(f"{p.stem} - {label}{p.suffix}"))
+
+
+def uhd_copy(job: Job, cfg: Config) -> Job | None:
+    """[ffmpeg] uhd_copy_profile: a UHD film just encoded also gets a copy with that profile, named as a
+    second version ("- 1080p") beside the first ("- 2160p"). None when there is nothing to copy."""
+    ff = cfg.ffmpeg
+    if not (ff.use and ff.uhd_copy_profile and job.kind == "movie" and job.source_tier == "uhd"
+            and not job.ffmpeg_profile and not job.parts):
+        return None
+    fields = {k: v for k, v in asdict(job).items()
+              if k not in ("id", "status", "error", "attempts", "created", "started", "finished", "progress",
+                           "work", "stage")}
+    fields.update(dst=version_path(job.dst, "1080p"), move_to=version_path(job.move_to, "1080p"),
+                  ffmpeg_profile=ff.uhd_copy_profile, label=f"{job.label} (1080p copy)")
+    return Job(**fields)
 
 
 def _check_me(cfg: Config, job: Job, work: Path) -> Path:
@@ -757,6 +789,11 @@ class EncodeWorker(threading.Thread):
                 log.error("Encode failed: %s: %s%s", job.label or Path(job.dst).name, exc, kept)
                 self._done(job)
                 continue
-            self.queue.update(job, work=str(work), stage="encoded", progress=1.0)
+            self.queue.update(job, work=str(work), stage="encoded", progress=1.0, source_tier=job.source_tier)
+            copy = uhd_copy(job, self.cfg)
+            if copy is not None:                 # added before the checks, so the raw file is kept for it
+                self.queue.add(copy)
+                self.queue.update(job, dst=version_path(job.dst, "2160p"), move_to=version_path(job.move_to, "2160p"))
+                log.info("%s is UHD: a 1080p copy is queued as a second version", Path(copy.dst).name)
             self.current = None
             self._check_later(job)

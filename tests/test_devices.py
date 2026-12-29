@@ -1,0 +1,168 @@
+"""`discrip devices`: profiles every picked device plays directly, per source type, and the 1080p UHD copy."""
+
+import argparse
+import shutil
+import subprocess
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from discrip import devices, ffmpeg_encode as fe, jobqueue
+from discrip.config import parse_config
+from discrip.jobqueue import Job
+from discrip.tools import Tool
+from tests.helpers import make_config
+
+DUST = {"apple-tv-hd": ["dvd", "hd"], "xbox-one-s": ["dvd", "hd"],
+        "xbox-series": ["dvd", "hd", "uhd"], "pc-plex-htpc": ["dvd", "hd", "uhd"]}
+
+
+class PlanTests(unittest.TestCase):
+    def test_apple_tv_hd_keeps_dvd_and_hd_on_h264(self):
+        by = {c.tier: c for c in devices.plan(DUST)}
+        self.assertEqual(set(by), {"dvd", "hd", "uhd"})
+        for t in ("dvd", "hd"):
+            p = by[t].profile
+            self.assertEqual((p.video_codec, p.pixel_format, p.hdr_to_sdr), ("libx264", "yuv420p", True))
+            self.assertEqual((p.audio_codec, p.audio_channels, p.stereo_copy), ("eac3", 6, True))
+        self.assertEqual(by["hd"].profile.max_height, 1080)
+        self.assertEqual(by["dvd"].profile.max_height, 0)             # a DVD stays its own size
+
+    def test_uhd_for_4k_hdr_devices_keeps_hdr(self):
+        uhd = {c.tier: c for c in devices.plan(DUST)}["uhd"]
+        self.assertEqual([d.key for d in uhd.devices], ["xbox-series", "pc-plex-htpc"])
+        p = uhd.profile
+        self.assertEqual((p.video_codec, p.pixel_format, p.hdr_to_sdr, p.max_height),
+                         ("libx265", "yuv420p10le", False, 2160))
+        self.assertTrue(any("subtitles switched off" in n for n in uhd.notes))
+
+    def test_a_device_without_hdr_makes_uhd_sdr(self):
+        p, notes = devices.profile_for("uhd", [devices.DEVICES["xbox-series"], devices.DEVICES["xbox-one-x"]])
+        self.assertEqual((p.video_codec, p.hdr_to_sdr), ("libx265", True))
+        self.assertTrue(any("SDR" in n for n in notes))
+
+    def test_uhd_on_a_1080p_device_comes_out_1080p(self):
+        p, notes = devices.profile_for("uhd", [devices.DEVICES["apple-tv-hd"], devices.DEVICES["pc-plex-htpc"]])
+        self.assertEqual((p.video_codec, p.max_height), ("libx264", 1080))
+        self.assertTrue(any("uhd_copy_profile" in n for n in notes))
+
+    def test_copy_is_wanted_when_some_devices_stop_at_hd(self):
+        self.assertTrue(devices.uhd_copy_wanted(DUST))
+        self.assertFalse(devices.uhd_copy_wanted({"xbox-series": ["hd", "uhd"]}))
+        self.assertFalse(devices.uhd_copy_wanted({"apple-tv-hd": ["dvd", "hd"]}))
+        copy = devices.copy_profile(DUST)
+        self.assertEqual((copy.name, copy.video_codec, copy.max_height), ("device-uhd-copy", "libx264", 1080))
+
+    def test_parse_use(self):
+        self.assertEqual(devices.parse_use(["apple-tv-hd=dvd,hd", "xbox-series"]),
+                         {"apple-tv-hd": ["dvd", "hd"], "xbox-series": ["dvd", "hd", "uhd"]})
+        for bad in (["toaster=hd"], ["apple-tv-hd=uhd"], ["xbox-series=bluray"]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                devices.parse_use(bad)
+
+    def test_written_config_reads_back(self):
+        from discrip import tomledit
+        choices = devices.plan(DUST)
+        text = tomledit.update_toml('[paths]\nrip_dir = "r"\noutput_dir = "o"\n',
+                                    devices.config_changes(choices, devices.copy_profile(DUST)))
+        cfg, _ = parse_config(tomllib.loads(text), Path(tempfile.gettempdir()))
+        ff = cfg.ffmpeg
+        self.assertTrue(ff.use)
+        self.assertEqual(ff.profile_for("movie", "dvd").name, "device-dvd")
+        self.assertEqual(ff.profile_for("movie", "uhd").video_codec, "libx265")
+        self.assertEqual(ff.profile_for("episode", "hd").name, "device-hd")
+        self.assertEqual(ff.profile_for("movie", None).name, "device-hd")
+        self.assertEqual(ff.uhd_copy_profile, "device-uhd-copy")
+
+
+class WizardTests(unittest.TestCase):
+    def test_questions_and_write(self):
+        from discrip import cli
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        cfg = make_config(tmp)
+        cfg.source = tmp / "config.toml"
+        cfg.source.write_text('[paths]\nrip_dir = "r"   # mine\noutput_dir = "o"\n', encoding="utf-8")
+        answers = iter(["dh", "", "", "dhx", "dh", "", "dhu", "dhu", "y"])   # one wrong answer, asked again
+        with mock.patch("builtins.input", lambda prompt="": next(answers)), mock.patch("builtins.print"):
+            rc = cli.cmd_devices(cfg, argparse.Namespace(list=False, use=[], uhd_copy=None, write=False))
+        self.assertEqual(rc, 0)
+        text = cfg.source.read_text(encoding="utf-8")
+        self.assertIn("# mine", text)                                    # the user's comments stay
+        self.assertIn('uhd_copy_profile = "device-uhd-copy"', text)
+        self.assertIn("[ffmpeg.profiles.device-uhd]", text)
+
+
+class ProfileChoiceTests(unittest.TestCase):
+    def test_source_type_from_the_picture(self):
+        self.assertEqual([fe.tier(h) for h in (480, 576, 720, 1080, 1088, 2160, 0)],
+                         ["dvd", "dvd", "hd", "hd", "hd", "uhd", "hd"])
+
+    def test_stereo_copy_track(self):
+        info = {"streams": [{"index": 0, "codec_type": "video", "height": 1080},
+                            {"index": 1, "codec_type": "audio", "channels": 6, "tags": {"language": "eng"}}]}
+        prof = fe.FFmpegProfile("t", audio_codec="eac3", audio_bitrate="640k", audio_channels=6, stereo_copy=True)
+        [cmd] = fe.build_commands(Tool("ffmpeg", ("ffmpeg",)), prof, Path("i.mkv"), Path("o.mkv"), info, ["eng"], [])
+        maps = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"]
+        self.assertEqual(maps, ["0:0", "0:1", "0:1"])
+        self.assertIn("-c:a:1", cmd)
+        self.assertEqual(cmd[cmd.index("-ac:a:1") + 1], "2")
+
+    def test_hdr10_data_joins_the_x265_settings(self):
+        self.assertEqual(fe.with_x265_params(["-x265-params", "hdr10=1"], "max-cll=1000,400"),
+                         ["-x265-params", "hdr10=1:max-cll=1000,400"])
+        self.assertEqual(fe.with_x265_params([], "max-cll=1,2"), ["-x265-params", "max-cll=1,2"])
+
+
+class CopyJobTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cfg = make_config(self.tmp)
+        self.cfg.ffmpeg.use = True
+        self.cfg.ffmpeg.uhd_copy_profile = "apple-tv-h264"
+
+    def job(self, **kw):
+        base = dict(src=str(self.tmp / "raw.mkv"), dst=str(self.tmp / "Movies" / "Alien (1979).mkv"),
+                    preset_file="", preset_name="", kind="movie", source_tier="uhd", label="Alien (1979)")
+        base.update(kw)
+        return Job(**base)
+
+    def test_uhd_film_gets_a_1080p_version(self):
+        copy = jobqueue.uhd_copy(self.job(), self.cfg)
+        self.assertEqual(Path(copy.dst).name, "Alien (1979) - 1080p.mkv")
+        self.assertEqual(copy.ffmpeg_profile, "apple-tv-h264")
+        self.assertEqual(copy.src, str(self.tmp / "raw.mkv"))
+        self.assertEqual(Path(jobqueue.version_path(self.job().dst, "2160p")).name, "Alien (1979) - 2160p.mkv")
+
+    def test_no_copy_for_hd_episodes_copies_or_film_parts(self):
+        for kw in ({"source_tier": "hd"}, {"kind": "episode"}, {"ffmpeg_profile": "apple-tv-h264"},
+                   {"parts": 2, "part": 1}):
+            with self.subTest(kw=kw):
+                self.assertIsNone(jobqueue.uhd_copy(self.job(**kw), self.cfg))
+        self.cfg.ffmpeg.uhd_copy_profile = ""
+        self.assertIsNone(jobqueue.uhd_copy(self.job(), self.cfg))
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg isn't installed")
+class RealHdrTests(unittest.TestCase):
+    def test_mastering_display_is_kept(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        src = tmp / "hdr.mkv"
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=duration=1:size=320x240:rate=10",
+                            "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le",
+                            "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc",
+                            "-x265-params", "log-level=error:hdr10=1:master-display=G(13250,34500)B(7500,3000)"
+                            "R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400", str(src)])
+        if r.returncode != 0:
+            self.skipTest("this FFmpeg has no libx265")
+        meta = fe.hdr10_metadata(Tool("ffprobe", ("ffprobe",)), src)
+        self.assertIn("master-display=G(13250,34500)", meta)
+        self.assertIn("max-cll=1000,400", meta)
+
+
+if __name__ == "__main__":
+    unittest.main()

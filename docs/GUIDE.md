@@ -105,13 +105,33 @@ Set `[ffmpeg] use = true` and DiscRip encodes with FFmpeg and a *profile* instea
 |---|---|
 | `apple-tv-h264` | H.264 8-bit SDR, at most 1080p, HDR tone-mapped to SDR, E-AC-3 5.1 audio: for players that can't show HDR or 10-bit (Apple TV 4 HD) and surround most boxes pass through |
 | `h264-2pass` | The same as a true two-pass encode at 8 Mbit/s, so the size is known in advance |
-| `x265-2pass` | HEVC 10-bit two-pass at 6 Mbit/s, HDR kept (HDR10 mastering data isn't carried over), audio copied |
+| `x265-2pass` | HEVC 10-bit two-pass at 6 Mbit/s, HDR kept (with its HDR10 mastering data), audio copied |
 | `nvenc-h264` | Like `apple-tv-h264` on an NVIDIA card: much faster, files somewhat bigger |
 
 `[ffmpeg.profiles.<name>]` makes your own (or changes some settings of a built-in one; see
 config.example.toml), and `series_profile` picks another profile for TV series. The tracks kept are the
 same as with HandBrake, chapters and track names come along, and the finished file is checked, named and
 filed the same way. HDR to SDR needs an FFmpeg built with zimg (the usual Windows builds and Linux packages are).
+
+#### Profiles for your devices: `discrip devices`
+`discrip devices` asks which devices you watch on and which sources each one should play (DVD, HD Blu-ray,
+UHD Blu-ray). For each source type it works out one profile that every one of those devices plays
+directly, without the Plex server converting it while you watch, and writes it to config.toml
+(`[ffmpeg] dvd_profile`, `hd_profile`, `uhd_profile`, and the profiles under `[ffmpeg.profiles]`). An
+encode then picks the profile by the size of the source's picture: 576 lines or fewer is DVD, up to 1080
+is HD, more is UHD. `discrip devices --list` shows the devices it knows; `--use apple-tv-hd=dvd,hd --use
+xbox-series=dvd,hd,uhd --write` answers the questions on the command line.
+
+Every profile keeps the surround track as E-AC-3 5.1 when every picked device plays it (else AC-3, else
+stereo AAC) and adds a stereo AAC copy of the first audio track. UHD stays 10-bit H.265 with HDR10 (its
+mastering data included) when every UHD device shows HDR10, and is tone-mapped to SDR otherwise.
+
+When some devices play HD but not UHD, UHD films also get a 1080p H.264 copy (`[ffmpeg] uhd_copy_profile`):
+the two files are named `Film (Year) - 2160p.mkv` and `Film (Year) - 1080p.mkv`, which Plex shows as two
+versions of one film, so a 1080p player plays its version directly. TV episodes and films split over two
+discs get no copy. What each device plays comes from its maker's specifications and Plex's own notes;
+`discrip/devices.py` names the source for each one. Plex plays 4K files on Xbox directly only with
+subtitles switched off.
 
 ### Black-and-white films
 Before a film or episode is encoded, DiscRip looks at five small frames of it with VLC (20%, 35%, 50%, 65% and

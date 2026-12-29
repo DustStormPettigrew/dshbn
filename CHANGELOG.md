@@ -2,6 +2,21 @@
 
 Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Windows program as a zip.
 
+## Unreleased (feature/device-profiles)
+
+### Added
+- **`discrip devices`: profiles for the devices you watch on.** You say which devices you use (Apple TV HD or
+  4K, Xbox One, One S, One X, Series X|S, a PC with Plex HTPC) and which sources each should play (DVD, HD
+  Blu-ray, UHD). DiscRip works out one FFmpeg profile per source type that all of them play directly in
+  Plex, without the server converting it, and writes it to config.toml. Encodes pick the profile by the
+  source's picture size (`[ffmpeg] dvd_profile`, `hd_profile`, `uhd_profile`).
+- **A 1080p copy of UHD films** (`[ffmpeg] uhd_copy_profile`), named as a second Plex version
+  (`- 2160p` / `- 1080p`), for devices that play HD but not UHD. The raw rip is kept until both are done.
+- FFmpeg profiles can add a stereo AAC copy of the first audio track (`stereo_copy = true`).
+
+### Changed
+- An H.265 encode that keeps HDR now carries the source's HDR10 mastering display and light levels.
+
 ## Unreleased (feature/ffmpeg-encoder)
 
 ### Added

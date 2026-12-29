@@ -113,6 +113,15 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("gui", help="start the desktop GUI")
     s.add_argument("--classic", action="store_true", help=argparse.SUPPRESS)   # gone in v0.10: ignored
 
+    s = sub.add_parser("devices", help="pick the devices you watch on; DiscRip works out FFmpeg profiles they "
+                                       "all play without Plex converting them")
+    s.add_argument("--list", action="store_true", help="list the devices it knows")
+    s.add_argument("--use", action="append", default=[], metavar="DEVICE=dvd,hd,uhd",
+                   help="a device and the sources it should play (repeatable); without --use it asks")
+    s.add_argument("--uhd-copy", choices=("yes", "no"), help="also make a 1080p copy of UHD films (default: "
+                                                              "yes when some devices play HD but not UHD)")
+    s.add_argument("--write", action="store_true", help="write the profiles to config.toml without asking")
+
     s = sub.add_parser("init", help="create a config.toml from the example")
     s.add_argument("--here", action="store_true", help="write to the current folder instead of the user config folder")
     return p
@@ -286,6 +295,69 @@ def _run_queue_foreground(cfg, tools, queue) -> int:
 
 
 # --------------------------------------------------------------------------- commands
+
+def cmd_devices(cfg, args) -> int:
+    from discrip import devices, tomledit
+    if args.list:
+        for d in devices.DEVICES.values():
+            print(f"{d.key:14}  {d.name}  (up to {d.max_height}p{', HEVC' if d.hevc else ''}"
+                  f"{', HDR10' if d.hdr10 else ''})")
+        return 0
+    try:
+        use = devices.parse_use(args.use) if args.use else _ask_devices(devices)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 2
+    if not use:
+        log.error("No devices picked: nothing to work out.")
+        return 1
+    choices = devices.plan(use)
+    want_copy = devices.uhd_copy_wanted(use) if args.uhd_copy is None else args.uhd_copy == "yes"
+    copy = devices.copy_profile(use) if want_copy and any(c.tier == "uhd" for c in choices) else None
+    print()
+    for c in choices:
+        print(f"{devices.TIER_NAMES[c.tier]}: {devices.describe(c.profile)}")
+        print(f"  for {', '.join(d.name for d in c.devices)}")
+        for n in c.notes:
+            print(f"  - {n}")
+    if copy:
+        print(f"UHD films also get a 1080p copy: {devices.describe(copy)} (Plex shows it as a second version)")
+    for d in {d.key: d for c in choices for d in c.devices}.values():
+        if d.note:
+            print(f"  {d.name}: {d.note}")
+    target = cfg.source
+    if target is None:
+        log.error("No config.toml to write to: run discrip init first.")
+        return 1
+    if not args.write:
+        answer = input(f"\nWrite these to {target} and encode with FFmpeg from now on? [y/N] ").strip().lower()
+        if answer not in ("y", "yes"):
+            print("Nothing was changed.")
+            return 0
+    text = Path(target).read_text(encoding="utf-8")
+    Path(target).write_text(tomledit.update_toml(text, devices.config_changes(choices, copy)), encoding="utf-8")
+    log.info("Wrote the device profiles to %s ([ffmpeg] use = true).", target)
+    return 0
+
+
+def _ask_devices(devices) -> dict[str, list[str]]:
+    """The wizard's questions: which devices, and which sources each should play."""
+    print("Which devices do you watch on? For each one you use, say which sources it should play:")
+    print("  d = DVD, h = HD Blu-ray, u = UHD (4K) Blu-ray, e.g. dh or dhu. Enter = you don't use it.\n")
+    use: dict[str, list[str]] = {}
+    for d in devices.DEVICES.values():
+        allowed = "dhu" if d.max_height >= 2160 else "dh"
+        while True:
+            answer = input(f"{d.name} [{allowed}]: ").strip().lower()
+            if not answer:
+                break
+            if set(answer) <= set(allowed):
+                use[d.key] = [t for letter, t in (("d", "dvd"), ("h", "hd"), ("u", "uhd")) if letter in answer]
+                break
+            print(f"  Use the letters {', '.join(allowed)}" + ("" if "u" in allowed else
+                                                                 f" ({d.name} shows at most 1080p)"))
+    return use
+
 
 def cmd_init(args) -> int:
     target_dir = Path.cwd() if args.here else user_config_dir()
@@ -734,7 +806,7 @@ def cmd_names(cfg, args) -> int:
     return 1 if failed else 0
 
 
-COMMANDS = {"check": cmd_check, "scan": cmd_scan, "rip": cmd_rip, "watch": cmd_watch, "encode": cmd_encode,
+COMMANDS = {"check": cmd_check, "scan": cmd_scan, "rip": cmd_rip, "watch": cmd_watch, "devices": cmd_devices, "encode": cmd_encode,
             "queue": cmd_queue, "series": cmd_series, "gui": cmd_gui, "subs": cmd_subs, "translate": cmd_translate, "names": cmd_names,
             "retitle": cmd_retitle}
 
