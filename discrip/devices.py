@@ -37,18 +37,18 @@ class Device:
 
 DEVICES: dict[str, Device] = {d.key: d for d in (
     Device("apple-tv-hd", "Apple TV HD (4th generation, 2015)", 1080, hevc=False, ten_bit=False, hdr10=False,
-           audio=("eac3", "ac3"),
+           audio=("eac3", "ac3", "dts"),
            source="Apple TV HD technical specifications; Plex forum: Apple TV HD can't play HEVC",
            note="Apple lists HEVC SDR up to 1080p 30 fps, but in Plex it shows a black screen, so H.264 is used. "
                 "Tested in Plex: AAC 5.1 files didn't play and an AAC 7.1 file did; a 1080p H.264 HDR10 file "
-                "didn't play.",
+                "didn't play. DTS 5.1 played.",
            aac_surround=False),
     Device("apple-tv-4k", "Apple TV 4K", 2160, hevc=True, ten_bit=True, hdr10=True, audio=("eac3", "ac3"),
            source="Apple TV 4K technical specifications (HDR10, HDR10+, Dolby Vision, HLG; E-AC-3, AC-3)"),
     Device("xbox-one", "Xbox One (original)", 1080, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; AAC, AC-3, E-AC-3)",
            note="Plex says the original Xbox One shows 4K files at 1080p."),
-    Device("xbox-one-s", "Xbox One S", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
+    Device("xbox-one-s", "Xbox One S", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3", "dts"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
            note="Plex says the One S can show 4K, but its notes don't cover HDR or 10-bit, so 8-bit SDR is used. "
                 "Tested in Plex: 4K HEVC Main 10 HDR didn't play; AC-3 5.1, DTS 5.1, stereo AAC and two AAC 7.1 "
