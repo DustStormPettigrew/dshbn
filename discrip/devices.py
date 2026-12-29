@@ -40,9 +40,8 @@ DEVICES: dict[str, Device] = {d.key: d for d in (
            audio=("eac3", "ac3", "dts"),
            source="Apple TV HD technical specifications; Plex forum: Apple TV HD can't play HEVC",
            note="Apple lists HEVC SDR up to 1080p 30 fps, but in Plex it shows a black screen, so H.264 is used. "
-                "Tested in Plex: AAC 5.1 files didn't play and an AAC 7.1 file did; a 1080p H.264 HDR10 file "
-                "didn't play. DTS 5.1 played.",
-           aac_surround=False),
+                "Tested in Plex: a 1080p H.264 HDR10 file didn't play; DTS 5.1 and AAC 7.1 played. AAC 5.1 plays "
+                "in the standard layout but not with a custom channel map (FFmpeg's AAC from a 5.1(side) source)."),
     Device("apple-tv-4k", "Apple TV 4K", 2160, hevc=True, ten_bit=True, hdr10=True, audio=("eac3", "ac3"),
            source="Apple TV 4K technical specifications (HDR10, HDR10+, Dolby Vision, HLG; E-AC-3, AC-3)"),
     Device("xbox-one", "Xbox One (original)", 1080, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
@@ -51,9 +50,10 @@ DEVICES: dict[str, Device] = {d.key: d for d in (
     Device("xbox-one-s", "Xbox One S", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3", "dts"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
            note="Plex says the One S can show 4K, but its notes don't cover HDR or 10-bit, so 8-bit SDR is used. "
-                "Tested in Plex: 4K HEVC Main 10 HDR didn't play; AC-3 5.1, DTS 5.1, stereo AAC and two AAC 7.1 "
-                "files played, but four AAC 5.1 files didn't, so surround AAC is avoided.",
-           subtitles_block_uhd=True, aac_surround=False),
+                "Tested in Plex: 4K HEVC Main 10 HDR didn't play; AC-3 5.1, DTS 5.1, stereo AAC and AAC 7.1 "
+                "played. AAC 5.1 plays in the standard layout, but not with a custom channel map (FFmpeg's AAC "
+                "from a 5.1(side) source, as HandBrake and Shutter Encoder make it).",
+           subtitles_block_uhd=True),
     Device("xbox-one-x", "Xbox One X", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
            note="Plex's notes don't cover HDR or 10-bit on Xbox One, so 8-bit SDR is used.",

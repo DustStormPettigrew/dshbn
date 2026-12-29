@@ -62,7 +62,6 @@ class PlanTests(unittest.TestCase):
         p, notes = devices.profile_for("hd", [apple, xbox])
         self.assertEqual((p.audio_codec, p.audio_channels), ("aac", 2))
         self.assertTrue(any("stereo AAC" in n for n in notes))
-        self.assertFalse(devices.DEVICES["xbox-one-s"].aac_surround)            # the one tested
 
     def test_parse_use(self):
         self.assertEqual(devices.parse_use(["apple-tv-hd=dvd,hd", "xbox-series"]),
@@ -166,7 +165,7 @@ class ProfileChoiceTests(unittest.TestCase):
                              "tags": {"language": "eng"}}]}
         plan = fe.main_audio_plan(info, info["streams"], "aac")
         self.assertEqual([(s["index"], how) for s, how in plan], [(2, "ac3-copy"), (1, "aac")])
-        plan = fe.main_audio_plan(info, info["streams"])                          # DTS by default
+        plan = fe.main_audio_plan(info, info["streams"], "dts")
         self.assertEqual([(s["index"], how) for s, how in plan], [(2, "ac3-copy"), (1, "dts-copy")])
 
     def test_surround_pair_dts(self):

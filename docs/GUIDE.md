@@ -123,9 +123,9 @@ is HD, more is UHD. `discrip devices --list` shows the devices it knows; `--use 
 xbox-series=dvd,hd,uhd --write` answers the questions on the command line.
 
 When every picked device plays AC-3, a surround film gets two tracks: AC-3 5.1 (the default, which
-plays everywhere here) and DTS 5.1. A disc with DTS or DTS-HD MA gives its DTS core as it is (about
-1.5 Mbit/s); other discs get DTS made by FFmpeg's DTS encoder, which FFmpeg marks as experimental.
-`pair_codec = "aac"` on a profile makes the second track AAC 5.1 instead. If the disc has an AC-3 track
+plays everywhere here) and AAC 5.1. `pair_codec = "dts"` on a profile makes the second track DTS 5.1
+instead: a disc with DTS or DTS-HD MA gives its DTS core as it is (about 1.5 Mbit/s), other discs get
+DTS made by FFmpeg's DTS encoder, which FFmpeg marks as experimental. If the disc has an AC-3 track
 beside a TrueHD or DTS-HD MA one, that AC-3 is kept as it is and the second track comes from the
 lossless one. A stereo film gets one stereo AAC track. Commentary and other
 languages follow after. In config.toml this is `surround_pair = true` on a profile.

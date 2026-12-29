@@ -61,7 +61,7 @@ class FFmpegProfile:
     subtitles: str = "copy"            # copy | none
     stereo_copy: bool = False          # also a stereo AAC copy of the first audio track, for players without surround
     surround_pair: bool = False        # a surround main track becomes AC-3 5.1 + a second 5.1 track (see main_audio_plan)
-    pair_codec: str = "dts"            # the second 5.1 track: dts or aac
+    pair_codec: str = "aac"            # the second 5.1 track: aac or dts
     extra_args: list[str] = field(default_factory=list)
 
 
@@ -177,11 +177,11 @@ def is_lossless(s: dict) -> bool:
             or (codec == "dts" and "HD MA" in (s.get("profile") or "")))
 
 
-def main_audio_plan(info: dict, audio: list[dict], pair_codec: str = "dts") -> list[tuple[dict, str]]:
+def main_audio_plan(info: dict, audio: list[dict], pair_codec: str = "aac") -> list[tuple[dict, str]]:
     """surround_pair: the tracks made from the main (first kept) audio track, as (source stream, how),
     how being "ac3-copy", "ac3", "dts-copy" (the DTS core, taken out of DTS or DTS-HD MA as it is),
     "dts" (encoded), "aac" (5.1) or "aac-stereo".
-    A surround main track gives AC-3 5.1 then DTS 5.1 (or AAC 5.1 with pair_codec "aac"). When the disc
+    A surround main track gives AC-3 5.1 then AAC 5.1 (or DTS 5.1 with pair_codec "dts"). When the disc
     also has an AC-3 track in the same language beside a TrueHD or DTS-HD MA one, that AC-3 is kept as
     it is (no second lossy pass), and the second track comes from the lossless one. A stereo main track
     gives stereo AAC."""
