@@ -47,8 +47,6 @@ class Job:
     layout: str = ""              # the title's track layout (tracks.layout_key), for per-show memory
     original_language: str = ""   # the film's/show's original language: audio named "original"/"dub"
     title_tag: str = ""           # the file's own title (with the original-language title), if any
-    ffmpeg_profile: str = ""      # FFmpeg: this profile, not the one for the source type (a UHD film's 1080p copy)
-    source_tier: str = ""         # FFmpeg: "dvd" | "hd" | "uhd", from the raw file's picture (set by the encode)
     part: int = 0                 # a film split over two discs: this is part 1 or 2 of `whole`
     parts: int = 0
     whole: str = ""               # the joined file the parts become (filmlength.join_when_complete)
@@ -58,6 +56,8 @@ class Job:
     xxx: str = ""                 # "wanted": the XXX warning is joined on after the encode; "done"
     work: str = ""                # where the encode is written and checked, in rip_dir, before the library
     stage: str = ""               # "encoded" (the encode is done, its checks wait), "checking", "moving"
+    ffmpeg_profile: str = ""      # FFmpeg: this profile, not the one for the source type (a UHD film's 1080p copy)
+    source_tier: str = ""         # FFmpeg: "dvd" | "hd" | "uhd", from the raw file's picture (set by the encode)
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     status: str = PENDING
     error: str = ""

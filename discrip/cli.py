@@ -806,9 +806,10 @@ def cmd_names(cfg, args) -> int:
     return 1 if failed else 0
 
 
-COMMANDS = {"check": cmd_check, "scan": cmd_scan, "rip": cmd_rip, "watch": cmd_watch, "devices": cmd_devices, "encode": cmd_encode,
+COMMANDS = {"check": cmd_check, "scan": cmd_scan, "rip": cmd_rip, "watch": cmd_watch, "encode": cmd_encode,
             "queue": cmd_queue, "series": cmd_series, "gui": cmd_gui, "subs": cmd_subs, "translate": cmd_translate, "names": cmd_names,
             "retitle": cmd_retitle}
+COMMANDS["devices"] = cmd_devices
 
 
 # --------------------------------------------------------------------------- main
