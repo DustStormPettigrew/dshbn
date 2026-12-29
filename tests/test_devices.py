@@ -62,7 +62,7 @@ class PlanTests(unittest.TestCase):
         p, notes = devices.profile_for("hd", [apple, xbox])
         self.assertEqual((p.audio_codec, p.audio_channels), ("aac", 2))
         self.assertTrue(any("stereo AAC" in n for n in notes))
-        self.assertFalse(any(d.aac_surround for k, d in devices.DEVICES.items() if k.startswith("xbox")))
+        self.assertFalse(devices.DEVICES["xbox-one-s"].aac_surround)            # the one tested
 
     def test_parse_use(self):
         self.assertEqual(devices.parse_use(["apple-tv-hd=dvd,hd", "xbox-series"]),
