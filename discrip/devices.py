@@ -28,10 +28,11 @@ class Device:
     hevc: bool                             # plays H.265/HEVC in Plex without it being converted
     ten_bit: bool                          # 10-bit HEVC
     hdr10: bool                            # HDR10 kept (not tone-mapped to SDR)
-    audio: tuple[str, ...]                 # surround formats it decodes, best first ("eac3", "ac3")
+    audio: tuple[str, ...]                 # surround formats it plays ("ac3", "eac3", "dts")
     source: str = ""
     note: str = ""
     subtitles_block_uhd: bool = False      # Plex plays its UHD files directly only with subtitles off
+    aac_surround: bool = True              # AAC with more than two channels plays (stereo AAC plays everywhere)
 
 
 DEVICES: dict[str, Device] = {d.key: d for d in (
@@ -43,19 +44,22 @@ DEVICES: dict[str, Device] = {d.key: d for d in (
            source="Apple TV 4K technical specifications (HDR10, HDR10+, Dolby Vision, HLG; E-AC-3, AC-3)"),
     Device("xbox-one", "Xbox One (original)", 1080, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; AAC, AC-3, E-AC-3)",
-           note="Plex says the original Xbox One shows 4K files at 1080p."),
+           note="Plex says the original Xbox One shows 4K files at 1080p. AAC above stereo doesn't play in Plex on Xbox (tested: AAC 5.1 fails, AC-3 5.1 and DTS 5.1 play).", aac_surround=False),
     Device("xbox-one-s", "Xbox One S", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
-           note="Plex says the One S can show 4K, but its notes don't cover HDR or 10-bit, so 8-bit SDR is used.",
-           subtitles_block_uhd=True),
+           note="Plex says the One S can show 4K, but its notes don't cover HDR or 10-bit, so 8-bit SDR is used. "
+                "AAC above stereo doesn't play in Plex on Xbox (tested: AAC 5.1 fails, AC-3 5.1 and DTS 5.1 play).",
+           subtitles_block_uhd=True, aac_surround=False),
     Device("xbox-one-x", "Xbox One X", 2160, hevc=True, ten_bit=False, hdr10=False, audio=("eac3", "ac3"),
            source="Plex media support for the Xbox app (MKV: H.264, HEVC; 4K for One S and One X)",
-           note="Plex's notes don't cover HDR or 10-bit on Xbox One, so 8-bit SDR is used.",
-           subtitles_block_uhd=True),
-    Device("xbox-series", "Xbox Series X or S", 2160, hevc=True, ten_bit=True, hdr10=True, audio=("eac3", "ac3"),
+           note="Plex's notes don't cover HDR or 10-bit on Xbox One, so 8-bit SDR is used. AAC above stereo doesn't play in Plex on Xbox (tested: AAC 5.1 fails, AC-3 5.1 and DTS 5.1 play).",
+           subtitles_block_uhd=True, aac_surround=False),
+    Device("xbox-series", "Xbox Series X or S", 2160, hevc=True, ten_bit=True, hdr10=True,
+           audio=("ac3", "eac3", "dts"),
            source="Plex media support for the Xbox app; Xbox Series X|S show 4K HDR10",
-           note="Plex users report HEVC files that sometimes don't play directly on Series X; test a file first.",
-           subtitles_block_uhd=True),
+           note="Plex users report HEVC files that sometimes don't play directly on Series X; test a file first. "
+                "AAC above stereo doesn't play in Plex on Xbox (tested: AAC 5.1 fails, AC-3 5.1 and DTS 5.1 play).",
+           subtitles_block_uhd=True, aac_surround=False),
     Device("pc-plex-htpc", "PC with Plex HTPC or Plex for Windows", 2160, hevc=True, ten_bit=True, hdr10=True,
            audio=("eac3", "ac3"),
            source="Plex forum: Plex HTPC plays nearly every format, HDR10 yes, Dolby Vision and AV1 no"),
@@ -80,8 +84,10 @@ def profile_for(tier: str, devices: list[Device]) -> tuple[FFmpegProfile, list[s
     height = min([TIER_HEIGHT[tier], *(d.max_height for d in devices)])
     hevc = tier == "uhd" and height > 1080 and all(d.hevc for d in devices)
     keep_hdr = hevc and all(d.hdr10 and d.ten_bit for d in devices)
-    common = [c for c in ("eac3", "ac3") if all(c in d.audio for d in devices)]
+    # AC-3 first: at 5.1 and 640 kbit/s it sounds the same as E-AC-3, and it plays on every device here
+    common = [c for c in ("ac3", "eac3") if all(c in d.audio for d in devices)]
     audio = common[0] if common else "aac"
+    aac_channels = 6 if all(d.aac_surround for d in devices) else 2
     name = f"device-{tier}"
     if tier == "uhd" and height <= 1080:
         weakest = ", ".join(d.name for d in devices if d.max_height <= 1080)
@@ -93,7 +99,7 @@ def profile_for(tier: str, devices: list[Device]) -> tuple[FFmpegProfile, list[s
                              max_height=height, hdr_to_sdr=not keep_hdr,
                              video_args=["-x265-params", "hdr10=1:hdr10-opt=1:repeat-headers=1"] if keep_hdr else [],
                              audio_codec=audio, audio_bitrate="640k" if audio != "aac" else "192k",
-                             audio_channels=6 if audio != "aac" else 2, stereo_copy=audio != "aac")
+                             audio_channels=6 if audio != "aac" else aac_channels, stereo_copy=audio != "aac")
         if not keep_hdr:
             no_hdr = ", ".join(d.name for d in devices if not (d.hdr10 and d.ten_bit))
             notes.append(f"HDR is turned into SDR for {no_hdr}.")
@@ -102,8 +108,8 @@ def profile_for(tier: str, devices: list[Device]) -> tuple[FFmpegProfile, list[s
                              preset="slow", pixel_format="yuv420p", max_height=height if tier != "dvd" else 0,
                              hdr_to_sdr=True, video_args=["-profile:v", "high", "-level:v", "4.1"],
                              audio_codec=audio, audio_bitrate="640k" if audio != "aac" else "192k",
-                             audio_channels=6 if audio != "aac" else 2, stereo_copy=audio != "aac")
-    if audio == "aac":
+                             audio_channels=6 if audio != "aac" else aac_channels, stereo_copy=audio != "aac")
+    if audio == "aac" and aac_channels == 2:
         notes.append("No surround format plays on every device: audio is stereo AAC.")
     if tier == "uhd" and any(d.subtitles_block_uhd for d in devices):
         names = ", ".join(d.name for d in devices if d.subtitles_block_uhd)

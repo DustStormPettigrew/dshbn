@@ -122,8 +122,9 @@ encode then picks the profile by the size of the source's picture: 576 lines or 
 is HD, more is UHD. `discrip devices --list` shows the devices it knows; `--use apple-tv-hd=dvd,hd --use
 xbox-series=dvd,hd,uhd --write` answers the questions on the command line.
 
-Every profile keeps the surround track as E-AC-3 5.1 when every picked device plays it (else AC-3, else
-stereo AAC) and adds a stereo AAC copy of the first audio track. UHD stays 10-bit H.265 with HDR10 (its
+Every profile makes the surround track AC-3 5.1 when every picked device plays it (else E-AC-3; else AAC 5.1
+where every device plays surround AAC, which Xbox doesn't; else stereo AAC) and adds a stereo AAC copy of the
+first audio track. UHD stays 10-bit H.265 with HDR10 (its
 mastering data included) when every UHD device shows HDR10, and is tone-mapped to SDR otherwise.
 
 When some devices play HD but not UHD, UHD films also get a 1080p H.264 copy (`[ffmpeg] uhd_copy_profile`):

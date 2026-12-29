@@ -330,7 +330,10 @@ def cmd_devices(cfg, args) -> int:
         log.error("No config.toml to write to: run discrip init first.")
         return 1
     if not args.write:
-        answer = input(f"\nWrite these to {target} and encode with FFmpeg from now on? [y/N] ").strip().lower()
+        try:
+            answer = input(f"\nWrite these to {target} and encode with FFmpeg from now on? [y/N] ").strip().lower()
+        except EOFError:                  # no one to answer (input from a file or a pipe)
+            answer = ""
         if answer not in ("y", "yes"):
             print("Nothing was changed.")
             return 0

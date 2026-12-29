@@ -26,7 +26,7 @@ class PlanTests(unittest.TestCase):
         for t in ("dvd", "hd"):
             p = by[t].profile
             self.assertEqual((p.video_codec, p.pixel_format, p.hdr_to_sdr), ("libx264", "yuv420p", True))
-            self.assertEqual((p.audio_codec, p.audio_channels, p.stereo_copy), ("eac3", 6, True))
+            self.assertEqual((p.audio_codec, p.audio_channels, p.stereo_copy), ("ac3", 6, True))
         self.assertEqual(by["hd"].profile.max_height, 1080)
         self.assertEqual(by["dvd"].profile.max_height, 0)             # a DVD stays its own size
 
@@ -54,6 +54,15 @@ class PlanTests(unittest.TestCase):
         self.assertFalse(devices.uhd_copy_wanted({"apple-tv-hd": ["dvd", "hd"]}))
         copy = devices.copy_profile(DUST)
         self.assertEqual((copy.name, copy.video_codec, copy.max_height), ("device-uhd-copy", "libx264", 1080))
+
+    def test_surround_aac_only_where_it_plays(self):
+        apple = devices.Device("a", "A", 1080, False, False, False, audio=())
+        xbox = devices.Device("x", "X", 1080, True, False, False, audio=(), aac_surround=False)
+        self.assertEqual(devices.profile_for("hd", [apple])[0].audio_channels, 6)        # AAC 5.1
+        p, notes = devices.profile_for("hd", [apple, xbox])
+        self.assertEqual((p.audio_codec, p.audio_channels), ("aac", 2))
+        self.assertTrue(any("stereo AAC" in n for n in notes))
+        self.assertFalse(any(d.aac_surround for k, d in devices.DEVICES.items() if k.startswith("xbox")))
 
     def test_parse_use(self):
         self.assertEqual(devices.parse_use(["apple-tv-hd=dvd,hd", "xbox-series"]),
