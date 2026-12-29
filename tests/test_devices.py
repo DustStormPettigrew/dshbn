@@ -158,6 +158,31 @@ class ProfileChoiceTests(unittest.TestCase):
                                      capture_output=True, text=True, check=True).stdout.split()
                 self.assertEqual(out, ["ac3,5.1(side)", second])
 
+    def test_fix_aac_layout(self):
+        """HandBrake-style AAC 5.1 (custom channel map) is rewritten in the standard layout; the rest is copied."""
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("needs ffmpeg")
+        ffmpeg, ffprobe = Tool("ffmpeg", ("ffmpeg",)), Tool("ffprobe", ("ffprobe",))
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp, "hb.mkv")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:d=1",
+                            "-f", "lavfi", "-i", "sine=d=1", "-filter_complex",
+                            "[1]asplit=8[a][b][c][d][e][f][g][h];[a][b][c][d][e][f]join=inputs=6:"
+                            "channel_layout=5.1(side)[s];[g][h]join=inputs=2:channel_layout=stereo[t]",
+                            "-map", "0:v", "-map", "[t]", "-map", "[s]", "-c:v", "libx264", "-c:a", "aac", str(f)],
+                           check=True)
+            self.assertEqual(fe.bad_aac_tracks(fe.probe(ffprobe, f)), [1])
+            self.assertEqual(fe.fix_aac_layout(ffmpeg, ffprobe, f), 1)
+            info = fe.probe(ffprobe, f)
+            self.assertEqual(fe.bad_aac_tracks(info), [])
+            self.assertEqual([(s["codec_type"], s.get("channel_layout")) for s in info["streams"]],
+                             [("video", None), ("audio", "stereo"), ("audio", "5.1")])
+            self.assertEqual(fe.fix_aac_layout(ffmpeg, ffprobe, f), 0)                # nothing left to fix
+            with self.assertLogs("discrip", "WARNING"):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(f), "-map", "0", "-c", "copy", "-c:a:1", "aac",
+                                "-filter:a:1", "aformat=channel_layouts=5.1(side)", str(Path(tmp, "b.mkv"))], check=True)
+                jobqueue._fix_handbrake_aac(Path(tmp, "b.mkv"), mock.Mock(ffmpeg=None, ffprobe=ffprobe))
+
     def test_surround_pair_dts_hd_ma(self):
         info = {"streams": [{"index": 1, "codec_type": "audio", "codec_name": "dts", "profile": "DTS-HD MA",
                              "channels": 6, "tags": {"language": "eng"}},

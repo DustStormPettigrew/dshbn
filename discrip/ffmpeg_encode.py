@@ -204,6 +204,35 @@ def main_audio_plan(info: dict, audio: list[dict], pair_codec: str = "aac") -> l
     return [(best, "ac3"), (best, second)]
 
 
+def bad_aac_tracks(info: dict) -> list[int]:
+    """Audio track numbers (from 0) that are 6-channel AAC without AAC's standard 5.1 layout: FFmpeg's
+    AAC encoder (also in HandBrake and Shutter Encoder) writes those with a custom channel map when the
+    source is 5.1(side), and Plex on Apple TV and Xbox doesn't play them."""
+    audio = [s for s in info.get("streams") or [] if s.get("codec_type") == "audio"]
+    return [n for n, s in enumerate(audio) if s.get("codec_name") == "aac" and int(s.get("channels") or 0) == 6
+            and s.get("channel_layout") != "5.1"]
+
+
+def fix_aac_layout(ffmpeg: Tool, ffprobe: Tool, path: Path) -> int:
+    """Re-encode only the AAC 5.1 tracks that have the custom channel map, into the standard layout
+    (everything else is copied). Returns how many tracks were fixed. Raises FFmpegError."""
+    bad = bad_aac_tracks(probe(ffprobe, path))
+    if not bad:
+        return 0
+    tmp = path.with_name(path.stem + ".aacfix" + path.suffix)
+    acodec: list[str] = []
+    for n in bad:
+        acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-filter:a:{n}", AAC_51]
+    cmd = ffmpeg.cmd("-hide_banner", "-nostdin", "-y", "-i", str(path), "-map", "0", "-c", "copy", *acodec,
+                     "-map_metadata", "0", "-map_chapters", "0", "-max_muxing_queue_size", "4096", tmp)
+    r = proc.capture(cmd)
+    if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
+        tmp.unlink(missing_ok=True)
+        raise FFmpegError(f"couldn't fix the AAC 5.1 layout in {path.name}: {(r.stderr or '').strip()[-300:]}")
+    os.replace(tmp, path)
+    return len(bad)
+
+
 def hdr10_metadata(ffprobe: Tool, src: Path) -> str:
     """The first frame's HDR10 mastering display and light levels as x265 settings
     ("master-display=G(..)B(..)R(..)WP(..)L(..):max-cll=1000,400"), or "" when there are none.

@@ -362,7 +362,29 @@ def encode_job(job: Job, cfg: Config, tools: Toolset, on_progress: EncodeProgres
     if out.stat().st_size == 0:
         out.unlink(missing_ok=True)
         raise handbrake.HandBrakeError(f"{Path(job.dst).name}: the encode is empty")
+    _fix_handbrake_aac(out, tools)
     return out
+
+
+def _fix_handbrake_aac(out: Path, tools: Toolset) -> None:
+    """HandBrake's AAC 5.1 from a Blu-ray has a custom channel map that Plex on Apple TV and Xbox won't
+    play: redo just those tracks with FFmpeg in the standard 5.1 layout."""
+    from discrip import ffmpeg_encode
+    if tools.ffprobe is None:
+        return
+    try:
+        if not ffmpeg_encode.bad_aac_tracks(ffmpeg_encode.probe(tools.ffprobe, out)):
+            return
+    except Exception as e:                       # a probe problem shouldn't fail a finished encode
+        log.debug("AAC layout check skipped for %s: %s", out.name, e)
+        return
+    if tools.ffmpeg is None:
+        log.warning("%s: its AAC 5.1 has a channel map Plex on Apple TV and Xbox won't play; install FFmpeg "
+                    "and DiscRip fixes that after each HandBrake encode", out.name)
+        return
+    n = ffmpeg_encode.fix_aac_layout(tools.ffmpeg, tools.ffprobe, out)
+    log.info("%s: %d AAC 5.1 track(s) rewritten in the standard 5.1 layout (for Plex on Apple TV and Xbox)",
+             out.name, n)
 
 
 def _encode_with_ffmpeg(job: Job, cfg: Config, tools: Toolset, langs, src: Path,

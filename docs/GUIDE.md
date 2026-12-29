@@ -132,7 +132,9 @@ languages follow after. In config.toml this is `surround_pair = true` on a profi
 Any AAC 5.1 track DiscRip makes uses AAC's standard 5.1 layout. Blu-ray audio is "5.1(side)", which
 FFmpeg's AAC encoder (also used by HandBrake and Shutter Encoder) otherwise stores with a custom channel
 map that Plex's Apple TV and Xbox apps won't play. Relabelling the side surrounds as back keeps every
-channel where it was. UHD stays 10-bit H.265 with HDR10 (its
+channel where it was. HandBrake can't be told to do that, so after a HandBrake encode DiscRip checks
+the file and, when FFmpeg is installed, re-encodes only those AAC 5.1 tracks (384 kbit/s) in the
+standard layout; video and every other track are copied as they are. UHD stays 10-bit H.265 with HDR10 (its
 mastering data included) when every UHD device shows HDR10, and is tone-mapped to SDR otherwise.
 
 When some devices play HD but not UHD, UHD films also get a 1080p H.264 copy (`[ffmpeg] uhd_copy_profile`):
