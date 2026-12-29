@@ -12,6 +12,7 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
   and Xbox don't play.
 - After a HandBrake encode, AAC 5.1 tracks with that custom channel map are redone in the standard layout
   with FFmpeg (only those tracks; video and the rest are copied).
+- `scripts/fix_aac_51.py`: fixes that AAC 5.1 layout in a whole folder of existing videos, audio only.
 - **`discrip devices`: profiles for the devices you watch on.** You say which devices you use (Apple TV HD or
   4K, Xbox One, One S, One X, Series X|S, a PC with Plex HTPC) and which sources each should play (DVD, HD
   Blu-ray, UHD). DiscRip works out one FFmpeg profile per source type that all of them play directly in
