@@ -40,7 +40,8 @@ DEVICES: dict[str, Device] = {d.key: d for d in (
            audio=("eac3", "ac3", "dts"),
            source="Apple TV HD technical specifications; Plex forum: Apple TV HD can't play HEVC",
            note="Apple lists HEVC SDR up to 1080p 30 fps, but in Plex it shows a black screen, so H.264 is used. "
-                "Tested in Plex: a 1080p H.264 HDR10 file didn't play; DTS 5.1 and AAC 7.1 played. AAC 5.1 plays "
+                "Tested in Plex: a 4K HEVC Main 10 HDR file didn't play; DTS 5.1 and AAC 7.1 played; H.264 HDR10 "
+                "not tested yet. AAC 5.1 plays "
                 "in the standard layout but not with a custom channel map (FFmpeg's AAC from a 5.1(side) source)."),
     Device("apple-tv-4k", "Apple TV 4K", 2160, hevc=True, ten_bit=True, hdr10=True, audio=("eac3", "ac3"),
            source="Apple TV 4K technical specifications (HDR10, HDR10+, Dolby Vision, HLG; E-AC-3, AC-3)"),
