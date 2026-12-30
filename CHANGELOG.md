@@ -17,6 +17,8 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
 - After a HandBrake encode, AAC 5.1 tracks with that custom channel map are redone in the standard layout
   with FFmpeg (only those tracks; video and the rest are copied).
 - `scripts/fix_aac_51.py`: fixes that AAC 5.1 layout in a whole folder of existing videos, audio only.
+- `scripts/library_report.py`: reads a library (and optionally a folder of source backups) and reports which
+  videos need a full re-encode, audio from a backup, an audio-only encode, or nothing. Changes nothing.
 - `scripts/lossless_audio_to_aac.py`: in a folder of H.264 videos, re-encodes TrueHD, DTS-HD and PCM audio to
   AAC and copies the video.
 - **`discrip devices`: profiles for the devices you watch on.** You say which devices you use (Apple TV HD or

@@ -147,6 +147,10 @@ old one (with `--keep`, the old one stays as `<name>.orig.<ext>`). It needs only
 `python scripts/lossless_audio_to_aac.py <folder> [--dry-run] [--keep]` works the same way for H.264
 videos (SDR or HDR10) with TrueHD, DTS-HD MA, DTS-HD HRA or PCM audio: it re-encodes just those tracks
 to AAC (stereo 192k, 5.1 768k, 7.1 1024k, in AAC's standard layouts) and copies the video and the rest.
+`python scripts/library_report.py <folder> [--backups <folder>] [--csv report.csv]` changes nothing: it
+sorts every video into FULL (the video itself needs a re-encode from the source), BACKUP (AAC 5.1 with the
+custom channel map, and a source backup was found to re-encode the audio from), AUDIO (an audio-only
+encode from the file: TrueHD, DTS-HD or PCM, or that AAC 5.1 with no backup) or OK.
 
 UHD stays 10-bit H.265 with HDR10 (its mastering data included) when every UHD device shows HDR10, and
 is tone-mapped to SDR otherwise.
