@@ -1,7 +1,7 @@
 """Is this episode file really that episode? Its subtitles are read as text and held up against what
 TMDB says happens in each episode of the season.
 
-Each episode's summary (Danish and English) gives its telling words: names of guest characters,
+Each episode's summary (in your preferred language and in English) gives its telling words: names of guest characters,
 places, things ("Halloween", "græskar"). A word found in many summaries (the main characters) or in
 everyday speech says little, a word only one episode's summary has says a lot. The episode whose
 words the subtitles hold best is the one in the file, if it stands clearly above the others."""
@@ -171,13 +171,15 @@ MIN_SCORE = 4.0
 
 # --- the pieces it needs ----------------------------------------------------------------------------
 
-def summaries(api_key: str, tmdb_id: int, season: int, fetch: Callable | None = None) -> dict[int, str]:
-    """{episode number: its TMDB summary in Danish and in English}. {} when TMDB can't be asked."""
-    from discrip import series
+def summaries(api_key: str, tmdb_id: int, season: int, fetch: Callable | None = None,
+              langs: tuple[str, ...] = ("dan", "eng")) -> dict[int, str]:
+    """{episode number: its TMDB summary in each of `langs` (ISO 639-2)}. {} when TMDB can't be asked."""
+    from discrip import langcodes, series
     fetch = fetch or series._urllib_fetch
     headers, key_param = series._tmdb_auth(api_key)
     out: dict[int, str] = {}
-    for lang in ("da-DK", "en-US"):
+    asks = list(dict.fromkeys(langcodes.tmdb_language(c) for c in langs))
+    for lang in asks:
         try:
             q = urllib.parse.urlencode({**key_param, "language": lang})
             data = json.loads(fetch(f"{series.TMDB_API}/tv/{tmdb_id}/season/{season}?{q}", None, headers, 10))
@@ -210,13 +212,14 @@ def subtitle_text(mkvmerge, path: Path, langs: tuple[str, ...] = ("dan", "eng"))
                                           if t.get("properties", {}).get("language", "") in langs else 99))
     for t in order:
         codec = (t.get("codec") or "").upper().replace(" ", "")
-        lang = t.get("properties", {}).get("language", "dan")
+        lang = t.get("properties", {}).get("language", "") or (langs[0] if langs else "eng")
         with tempfile.TemporaryDirectory(prefix="discrip-epcheck-") as tmp:
             work = Path(tmp)
             if "VOBSUB" in codec:
                 got = vobsub.extract(mkvmerge, path, t["id"], work)
                 if got:
-                    text = vobsub.read_text(vobsub.pictures(*got), "dan" if lang == "dan" else "eng")
+                    from discrip import langcodes
+                    text = vobsub.read_text(vobsub.pictures(*got), langcodes.tesseract(lang))
                     if text.strip():
                         return text
             elif "SUBRIP" in codec or "SRT" in codec or "TEXT" in codec:
@@ -341,6 +344,11 @@ def find_season(cfg, show_dir: Path, season: int, fetch: Callable | None = None)
     return Season(int(found["id"]), season, {}) if found else None
 
 
+def _langs(cfg) -> tuple[str, ...]:
+    """Your preferred language first, then English (TMDB and the subtitles are read in these)."""
+    return tuple(dict.fromkeys([cfg.languages.preferred or "eng", "eng"]))
+
+
 def cached_reader(cfg, mkvmerge) -> Callable[[Path], str]:
     """subtitle_text, kept in DiscRip's cache per file (and its size and time), so a file is read once."""
     import hashlib
@@ -356,7 +364,7 @@ def cached_reader(cfg, mkvmerge) -> Callable[[Path], str]:
         if hit.exists():
             return hit.read_text(encoding="utf-8")
         log.info("Reading the subtitles of %s as text, to check which episode it is", path.name)
-        text = subtitle_text(mkvmerge, path)
+        text = subtitle_text(mkvmerge, path, _langs(cfg))
         if text.strip():
             folder.mkdir(parents=True, exist_ok=True)
             hit.write_text(text, encoding="utf-8")
@@ -398,7 +406,7 @@ def check(cfg, tools, files: list[Path], fetch: Callable | None = None,
     found = find_season(cfg, show_dir, season, fetch)
     if found is None:
         raise ValueError(f"TMDB doesn't know a show called {show_dir.name!r}")
-    summ = summaries(cfg.tmdb.api_key, found.tmdb_id, season, fetch)
+    summ = summaries(cfg.tmdb.api_key, found.tmdb_id, season, fetch, _langs(cfg))
     if not summ:
         raise ValueError(f"TMDB has no episode summaries for season {season}")
     titles = found.titles or {str(k): v.split("\n")[0] for k, v in summ.items()}

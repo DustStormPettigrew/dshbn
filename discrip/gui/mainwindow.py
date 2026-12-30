@@ -462,7 +462,7 @@ class MainWindow(QMainWindow):
         act.triggered.connect(lambda: self.check_subtitles())
         menu.addAction(act)
         act = QAction("&Translate subtitles in a file…", self)
-        act.setToolTip("English subtitles to Danish, or Danish to English, as a new track in the file")
+        act.setToolTip("English subtitles to your language, or back, as a new track in the file")
         act.triggered.connect(lambda: self.translate_subtitles())
         menu.addAction(act)
         act = QAction("&Add files to encode…", self)
@@ -3016,13 +3016,15 @@ class MainWindow(QMainWindow):
                 return
             path = Path(name)
         try:
+            home = subtranslate.use_config(self.cfg)
             found = subtranslate.translatable(self.tools.mkvmerge, path)
         except Exception as exc:  # noqa: BLE001 - shown to the user
             QMessageBox.warning(self, "Translate subtitles", str(exc))
             return
         if not found:
             QMessageBox.information(self, "Translate subtitles",
-                                    f"{path.name} has no English or Danish subtitle track to translate.")
+                                    f"{path.name} has no English or "
+                                    f"{subtranslate.NAMES[home] if home else 'other-language'} subtitle track to translate.")
             return
         dlg = TranslateDialog(path, found, self.cfg.translate.engine,
                               getattr(self.tools, "subtitleedit", None) is not None, self)
