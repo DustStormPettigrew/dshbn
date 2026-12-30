@@ -2,7 +2,7 @@
 
 Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Windows program as a zip.
 
-## Unreleased (fix/linux-tests)
+## Unreleased
 
 ### Fixed
 - **On Linux a rip could wait until MakeMKV's helper program quit.** MakeMKV can leave a helper running
