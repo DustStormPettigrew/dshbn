@@ -59,6 +59,9 @@ class FFmpegProfile:
     audio_channels: int = 0            # most channels per track (6 = 5.1, 2 = stereo); 0 = as on the disc
     audio_args: list[str] = field(default_factory=list)
     subtitles: str = "copy"            # copy | none
+    stereo_copy: bool = False          # also a stereo AAC copy of the first audio track, for players without surround
+    surround_pair: bool = False        # a surround main track becomes AC-3 5.1 + a second 5.1 track (see main_audio_plan)
+    pair_codec: str = "aac"            # the second 5.1 track: aac or dts
     extra_args: list[str] = field(default_factory=list)
 
 
@@ -104,7 +107,7 @@ def profile_from_toml(name: str, raw: dict, errors: list[str]) -> FFmpegProfile:
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 errors.append(f"{where} {key} must be a whole number")
                 continue
-        elif key in ("two_pass", "hdr_to_sdr"):
+        elif key in ("two_pass", "hdr_to_sdr", "stereo_copy", "surround_pair"):
             if not isinstance(value, bool):
                 errors.append(f"{where} {key} must be true or false")
                 continue
@@ -119,6 +122,8 @@ def profile_from_toml(name: str, raw: dict, errors: list[str]) -> FFmpegProfile:
     prof = FFmpegProfile(name, **values)
     if prof.subtitles not in ("copy", "none"):
         errors.append(f"{where} subtitles must be \"copy\" or \"none\"")
+    if prof.pair_codec not in ("dts", "aac"):
+        errors.append(f"{where} pair_codec must be \"dts\" or \"aac\"")
     if prof.two_pass and not prof.bitrate:
         errors.append(f"{where} two_pass needs a bitrate (e.g. bitrate = \"6M\")")
     return prof
@@ -159,8 +164,143 @@ def pick_streams(info: dict, audio_langs: list[str], sub_langs: list[str], audio
     return video, keep_a, keep_s
 
 
+LOSSLESS_AUDIO = ("truehd", "mlp", "flac", "alac")
+# Blu-ray 5.1 is "5.1(side)". FFmpeg's AAC encoder can't say that with AAC's standard 5.1 setting, so it
+# writes a custom channel map (a PCE) instead, and Plex's Apple TV and Xbox apps don't play such files.
+# Calling the surrounds "back" (the standard AAC 5.1 layout) keeps every channel where it was.
+AAC_51 = "aformat=channel_layouts=5.1"
+
+
+def is_lossless(s: dict) -> bool:
+    codec = s.get("codec_name") or ""
+    return (codec in LOSSLESS_AUDIO or codec.startswith("pcm_")
+            or (codec == "dts" and "HD MA" in (s.get("profile") or "")))
+
+
+def main_audio_plan(info: dict, audio: list[dict], pair_codec: str = "aac") -> list[tuple[dict, str]]:
+    """surround_pair: the tracks made from the main (first kept) audio track, as (source stream, how),
+    how being "ac3-copy", "ac3", "dts-copy" (the DTS core, taken out of DTS or DTS-HD MA as it is),
+    "dts" (encoded), "aac" (5.1) or "aac-stereo".
+    A surround main track gives AC-3 5.1 then AAC 5.1 (or DTS 5.1 with pair_codec "dts"). When the disc
+    also has an AC-3 track in the same language beside a TrueHD or DTS-HD MA one, that AC-3 is kept as
+    it is (no second lossy pass), and the second track comes from the lossless one. A stereo main track
+    gives stereo AAC."""
+    main = audio[0]
+    if int(main.get("channels") or 0) <= 2:
+        return [(main, "aac-stereo")]
+    lossless = next((s for s in audio if is_lossless(s) and _lang(s) == _lang(main)), None)
+    best = lossless or main
+    ac3 = None
+    if lossless is not None:
+        ac3 = next((s for s in info.get("streams") or [] if s.get("codec_type") == "audio"
+                    and s.get("codec_name") == "ac3" and _lang(s) == _lang(main)
+                    and int(s.get("channels") or 0) > 2), None)
+    if pair_codec == "dts":
+        second = "dts-copy" if best.get("codec_name") == "dts" else "dts"
+    else:
+        second = "aac"
+    if ac3 is not None:
+        return [(ac3, "ac3-copy"), (best, second)]
+    return [(best, "ac3"), (best, second)]
+
+
+def bad_aac_tracks(info: dict) -> list[int]:
+    """Audio track numbers (from 0) that are 6-channel AAC without AAC's standard 5.1 layout: FFmpeg's
+    AAC encoder (also in HandBrake and Shutter Encoder) writes those with a custom channel map when the
+    source is 5.1(side), and Plex on Apple TV and Xbox doesn't play them."""
+    audio = [s for s in info.get("streams") or [] if s.get("codec_type") == "audio"]
+    return [n for n, s in enumerate(audio) if s.get("codec_name") == "aac" and int(s.get("channels") or 0) == 6
+            and s.get("channel_layout") != "5.1"]
+
+
+def fix_aac_layout(ffmpeg: Tool, ffprobe: Tool, path: Path) -> int:
+    """Re-encode only the AAC 5.1 tracks that have the custom channel map, into the standard layout
+    (everything else is copied). Returns how many tracks were fixed. Raises FFmpegError."""
+    bad = bad_aac_tracks(probe(ffprobe, path))
+    if not bad:
+        return 0
+    tmp = path.with_name(path.stem + ".aacfix" + path.suffix)
+    acodec: list[str] = []
+    for n in bad:
+        acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "768k", f"-filter:a:{n}", AAC_51]
+    cmd = ffmpeg.cmd("-hide_banner", "-nostdin", "-y", "-i", str(path), "-map", "0", "-c", "copy", *acodec,
+                     "-map_metadata", "0", "-map_chapters", "0", "-max_muxing_queue_size", "4096", tmp)
+    r = proc.capture(cmd)
+    if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
+        tmp.unlink(missing_ok=True)
+        raise FFmpegError(f"couldn't fix the AAC 5.1 layout in {path.name}: {(r.stderr or '').strip()[-300:]}")
+    os.replace(tmp, path)
+    return len(bad)
+
+
+def hdr10_metadata(ffprobe: Tool, src: Path) -> str:
+    """The first frame's HDR10 mastering display and light levels as x265 settings
+    ("master-display=G(..)B(..)R(..)WP(..)L(..):max-cll=1000,400"), or "" when there are none.
+    FFmpeg passes the light levels to x265 by itself but not always the mastering display."""
+    r = proc.capture(ffprobe.cmd("-v", "error", "-select_streams", "v:0", "-show_frames", "-read_intervals", "%+#1",
+                                 "-show_entries", "frame=side_data_list", "-of", "json", src), timeout=120)
+    try:
+        frames = json.loads(r.stdout or "{}").get("frames") or []
+    except ValueError:
+        return ""
+    side = {d.get("side_data_type"): d for d in (frames[0].get("side_data_list") or [])} if frames else {}
+
+    def scaled(value, unit: int) -> int:
+        num, _, den = str(value).partition("/")
+        try:
+            return round(int(num) / int(den or 1) * unit)
+        except (ValueError, ZeroDivisionError):
+            return -1
+    out = []
+    md = side.get("Mastering display metadata")
+    if md:
+        c = {k: scaled(md.get(k), 50000) for k in ("green_x", "green_y", "blue_x", "blue_y", "red_x", "red_y",
+                                                    "white_point_x", "white_point_y")}
+        lum = scaled(md.get("max_luminance"), 10000), scaled(md.get("min_luminance"), 10000)
+        if min(*c.values(), *lum) >= 0:
+            out.append(f"master-display=G({c['green_x']},{c['green_y']})B({c['blue_x']},{c['blue_y']})"
+                       f"R({c['red_x']},{c['red_y']})WP({c['white_point_x']},{c['white_point_y']})L({lum[0]},{lum[1]})")
+    cll = side.get("Content light level metadata")
+    if cll and cll.get("max_content") is not None:
+        out.append(f"max-cll={int(cll.get('max_content') or 0)},{int(cll.get('max_average') or 0)}")
+    return ":".join(out)
+
+
+def with_x265_params(args: list[str], extra: str) -> list[str]:
+    """Add x265 settings to a list of FFmpeg arguments, joining an -x265-params that is already there."""
+    if not extra:
+        return list(args)
+    args = list(args)
+    if "-x265-params" in args:
+        i = args.index("-x265-params") + 1
+        args[i] = f"{args[i]}:{extra}" if args[i] else extra
+        return args
+    return [*args, "-x265-params", extra]
+
+
 def is_hdr(video: dict | None) -> bool:
     return bool(video) and (video.get("color_transfer") or "").lower() in HDR_TRANSFERS
+
+
+# --------------------------------------------------------------------------- source types
+
+TIERS = ("dvd", "hd", "uhd")
+
+
+def tier(height: int | None) -> str:
+    """dvd (576 lines or fewer), hd (up to 1080) or uhd (more), from the picture's height."""
+    h = int(height or 0)
+    if 0 < h <= 576:
+        return "dvd"
+    if h > 1088:
+        return "uhd"
+    return "hd"
+
+
+def video_height(info: dict) -> int:
+    v = next((s for s in info.get("streams") or [] if s.get("codec_type") == "video"
+              and not (s.get("disposition") or {}).get("attached_pic")), None)
+    return int((v or {}).get("height") or 0)
 
 
 # --------------------------------------------------------------------------- the command
@@ -180,7 +320,7 @@ def video_filters(profile: FFmpegProfile, video: dict | None) -> list[str]:
 def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, info: dict,
                    audio_langs: list[str], sub_langs: list[str], audio_tracks: list[int] | None = None,
                    subtitle_tracks: list[int] | None = None, passlog: Path | None = None,
-                   grayscale: bool = False) -> list[list[str]]:
+                   grayscale: bool = False, hdr10: str = "") -> list[list[str]]:
     """The ffmpeg command(s): one, or two for a two-pass encode (the first writes no file)."""
     video, audio, subs = pick_streams(info, audio_langs, sub_langs, audio_tracks, subtitle_tracks)
     if video is None:
@@ -212,10 +352,41 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
             vcodec += ["-pix_fmt", profile.pixel_format]
         if profile.hdr_to_sdr and is_hdr(video):
             vcodec += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
-        vcodec += profile.video_args
+        elif is_hdr(video) and profile.video_codec == "libx265":     # HDR kept: say so in the stream
+            vcodec += ["-color_primaries", video.get("color_primaries") or "bt2020",
+                       "-color_trc", video.get("color_transfer") or "smpte2084",
+                       "-colorspace", video.get("color_space") or "bt2020nc"]
+        if hdr10 and profile.video_codec == "libx265" and is_hdr(video) and not profile.hdr_to_sdr:
+            vcodec += with_x265_params(profile.video_args, hdr10)
+        else:
+            vcodec += profile.video_args
     maps = ["-map", f"0:{video['index']}"]
     acodec: list[str] = []
-    for n, s in enumerate(audio):
+    pair: list[tuple[dict, str]] = []
+    if profile.surround_pair and audio:
+        pair = main_audio_plan(info, audio, profile.pair_codec)
+        used = {id(src_s) for src_s, _ in pair}
+        audio = [s for s in audio if id(s) not in used]          # the rest (commentary, other languages)
+        for n, (s, how) in enumerate(pair):
+            maps += ["-map", f"0:{s['index']}"]
+            if how == "ac3-copy":
+                acodec += [f"-c:a:{n}", "copy", f"-metadata:s:a:{n}", "title=AC-3 5.1"]
+            elif how == "ac3":
+                acodec += [f"-c:a:{n}", "ac3", f"-b:a:{n}", "640k", f"-ac:a:{n}", "6",
+                           f"-metadata:s:a:{n}", "title=AC-3 5.1"]
+            elif how == "dts-copy":           # the DTS core of DTS-HD MA, untouched (about 1.5 Mbit/s)
+                acodec += [f"-c:a:{n}", "copy", f"-bsf:a:{n}", "dca_core", f"-metadata:s:a:{n}", "title=DTS 5.1"]
+            elif how == "dts":                # FFmpeg's DTS encoder is marked experimental; full DTS rate
+                acodec += [f"-c:a:{n}", "dca", f"-strict:a:{n}", "-2", f"-b:a:{n}", "1509k",
+                           f"-filter:a:{n}", "aformat=channel_layouts=5.1(side)", f"-metadata:s:a:{n}", "title=DTS 5.1"]
+            elif how == "aac":
+                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "768k", f"-filter:a:{n}", AAC_51,
+                           f"-metadata:s:a:{n}", "title=AAC 5.1"]
+            else:
+                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",
+                           f"-metadata:s:a:{n}", "title=Stereo"]
+            acodec += [f"-disposition:a:{n}", "default" if n == 0 else "0"]
+    for n, s in enumerate(audio, start=len(pair)):
         maps += ["-map", f"0:{s['index']}"]
         if profile.audio_codec == "copy":
             acodec += [f"-c:a:{n}", "copy"]
@@ -224,8 +395,16 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
         if profile.audio_bitrate:
             acodec += [f"-b:a:{n}", profile.audio_bitrate]
         channels = int(s.get("channels") or 0)
-        if profile.audio_channels and channels > profile.audio_channels:
+        out_channels = min(channels, profile.audio_channels) if profile.audio_channels else channels
+        if profile.audio_codec == "aac" and out_channels == 6:
+            acodec += [f"-filter:a:{n}", AAC_51]
+        elif profile.audio_channels and channels > profile.audio_channels:
             acodec += [f"-ac:a:{n}", str(profile.audio_channels)]
+    if profile.stereo_copy and audio and not pair:     # players without surround pick this one
+        n = len(audio)
+        maps += ["-map", f"0:{audio[0]['index']}"]
+        acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",
+                   f"-metadata:s:a:{n}", "title=Stereo", f"-disposition:a:{n}", "0"]
     acodec += profile.audio_args
     scodec: list[str] = []
     for n, s in enumerate(subs):
@@ -244,13 +423,20 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
     for n in (1, 2):
         if profile.video_codec == "libx265":
             pass_args = ["-x265-params", f"pass={n}:stats={log_base}.log"]
+            if "-x265-params" in vcodec:             # one -x265-params only: the pass goes into it
+                i = vcodec.index("-x265-params") + 1
+                vcodec_n = [*vcodec[:i], f"{vcodec[i]}:pass={n}:stats={log_base}.log", *vcodec[i + 1:]]
+                pass_args = []
+            else:
+                vcodec_n = vcodec
         else:
             pass_args = ["-pass", str(n), "-passlogfile", log_base]
+            vcodec_n = vcodec
         if n == 1:
-            passes.append(ffmpeg.cmd(*head, "-map", f"0:{video['index']}", *vcodec, *pass_args, "-an", "-sn",
+            passes.append(ffmpeg.cmd(*head, "-map", f"0:{video['index']}", *vcodec_n, *pass_args, "-an", "-sn",
                                      "-progress", "pipe:1", "-nostats", "-f", "null", os.devnull))
         else:
-            passes.append(ffmpeg.cmd(*head, *maps, *vcodec, *pass_args, *acodec, *scodec, *tail, dst))
+            passes.append(ffmpeg.cmd(*head, *maps, *vcodec_n, *pass_args, *acodec, *scodec, *tail, dst))
     return passes
 
 
@@ -316,8 +502,11 @@ def encode(ffmpeg: Tool, ffprobe: Tool | None, profile: FFmpegProfile, src: Path
     info = probe(ffprobe, src)
     length = duration or float((info.get("format") or {}).get("duration") or 0)
     with tempfile.TemporaryDirectory(prefix="discrip-ffmpeg-") as work:
+        video = next((s for s in info.get("streams") or [] if s.get("codec_type") == "video"), None)
+        hdr10 = (hdr10_metadata(ffprobe, src) if profile.video_codec == "libx265" and not profile.hdr_to_sdr
+                 and is_hdr(video) else "")
         cmds = build_commands(ffmpeg, profile, src, tmp, info, audio_langs, sub_langs, audio_tracks,
-                              subtitle_tracks, Path(work) / "2pass", grayscale)
+                              subtitle_tracks, Path(work) / "2pass", grayscale, hdr10)
         state = Progress(length, len(cmds))
         tail: list[str] = []
 

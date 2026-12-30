@@ -100,6 +100,11 @@ series_preset_file = ""            # blank = the same file as preset_file
 use = false
 profile = "apple-tv-h264"
 series_profile = ""                # TV series (blank = profile)
+# By the size of the source's picture (blank = profile). `discrip devices` fills these in for your devices.
+dvd_profile = ""                   # 576 lines or fewer
+hd_profile = ""                    # up to 1080
+uhd_profile = ""                   # more than 1080
+uhd_copy_profile = ""              # UHD films also get a copy made with this profile, as a second Plex version (" - 1080p")
 # Your own profile (or one of the names above, to change some of its settings):
 # [ffmpeg.profiles.my-h264]
 # video_codec = "libx264"          # libx264, libx265, h264_nvenc, hevc_nvenc, copy, ...

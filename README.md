@@ -234,6 +234,7 @@ If DiscRip isn't sure which title is the movie or what the film is called, it as
 |---|---|
 | See what's on a disc without ripping | `discrip scan` |
 | Rip one disc | `discrip rip` |
+| Pick the devices you watch on and get FFmpeg profiles they all play without Plex converting | `discrip devices` |
 | Rip a pile of discs, one after another | `discrip watch` (Ctrl+C stops; encodes resume next time) |
 | Rip a folder of disc images (.iso) and backups, one after another | `discrip batch <folder>` (`--list` shows what it would rip) |
 | Give the movie a name yourself | `discrip rip --name "Jagten (2012)"` |

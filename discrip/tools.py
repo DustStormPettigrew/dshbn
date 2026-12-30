@@ -191,6 +191,6 @@ def detect_tools(cfg: Config) -> Toolset:
         mkvmerge=get("mkvmerge", cfg.paths.mkvmerge),
         ffprobe=get("ffprobe", cfg.paths.ffprobe),
         subtitleedit=get("subtitleedit", cfg.paths.subtitleedit),
-        ffmpeg=get("ffmpeg", cfg.paths.ffmpeg) if cfg.ffmpeg.use else None,
+        ffmpeg=get("ffmpeg", cfg.paths.ffmpeg),           # also fixes HandBrake's AAC 5.1 (fix_aac_layout)
         encoder="ffmpeg" if cfg.ffmpeg.use else "handbrake",
     )

@@ -39,6 +39,37 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
   goes on; the end lists what was ripped, flagged or failed. What was ripped is remembered by path, size
   and date, so running it again on the same folder takes only what is new, changed or failed last time
   (`--again` rips everything, `--list` only shows what it would rip, `--no-subfolders` stays in the folder).
+## Unreleased (feature/device-profiles)
+
+### Added
+- AAC surround is 768 kbit/s for 5.1 and 1024 kbit/s for 7.1 (was 384 and 512).
+- More devices for `discrip devices`: Roku (HD, 4K), Fire TV (1080p, 4K), Chromecast with Google TV (HD, 4K),
+  PlayStation 4 and 5, Nvidia Shield, LG and Samsung TVs, marked not tested yet. The wizard now asks for
+  the numbers of the devices you use, then the sources for each.
+- Surround films get AC-3 5.1 and AAC 5.1 (`surround_pair`; `pair_codec = "dts"` for DTS 5.1 instead); a
+  disc's own AC-3 is kept beside a lossless track, the second track comes from the lossless one, and a DTS
+  disc gives its DTS core as it is. Stereo films get stereo AAC.
+- AAC 5.1 is written with AAC's standard 5.1 layout, not a custom channel map that Plex apps on Apple TV
+  and Xbox don't play.
+- After a HandBrake encode, AAC 5.1 tracks with that custom channel map are redone in the standard layout
+  with FFmpeg (only those tracks; video and the rest are copied).
+- `scripts/fix_aac_51.py`: fixes that AAC 5.1 layout in a whole folder of existing videos, audio only.
+- `scripts/library_report.py`: reads a library (and optionally a folder of source backups) and reports which
+  videos need a full re-encode, audio from a backup, an audio-only encode, or nothing. Changes nothing.
+- `scripts/lossless_audio_to_aac.py`: in a folder of H.264 videos, re-encodes TrueHD, DTS-HD and PCM audio to
+  AAC and copies the video.
+- **`discrip devices`: profiles for the devices you watch on.** You say which devices you use (Apple TV HD or
+  4K, Xbox One, One S, One X, Series X|S, a PC with Plex HTPC) and which sources each should play (DVD, HD
+  Blu-ray, UHD). DiscRip works out one FFmpeg profile per source type that all of them play directly in
+  Plex, without the server converting it, and writes it to config.toml. Encodes pick the profile by the
+  source's picture size (`[ffmpeg] dvd_profile`, `hd_profile`, `uhd_profile`).
+- **A 1080p copy of UHD films** (`[ffmpeg] uhd_copy_profile`), named as a second Plex version
+  (`- 2160p` / `- 1080p`), for devices that play HD but not UHD. The raw rip is kept until both are done.
+- FFmpeg profiles can add a stereo AAC copy of the first audio track (`stereo_copy = true`).
+
+### Changed
+- An H.265 encode that keeps HDR now carries the source's HDR10 mastering display and light levels.
+
 ## Unreleased (feature/ffmpeg-encoder)
 
 ### Added

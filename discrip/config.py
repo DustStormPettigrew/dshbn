@@ -202,11 +202,17 @@ class FFmpegConfig:
     use: bool = False                   # True: encode with FFmpeg and the profile below, not HandBrake
     profile: str = "apple-tv-h264"      # a built-in profile (ffmpeg_encode.BUILTIN_PROFILES) or [ffmpeg.profiles.<name>]
     series_profile: str = ""            # TV series (blank = profile)
+    dvd_profile: str = ""               # by the source's picture: DVD (576 lines or fewer); blank = profile
+    hd_profile: str = ""                # HD (up to 1080); blank = profile
+    uhd_profile: str = ""               # UHD (more than 1080); blank = profile
+    uhd_copy_profile: str = ""          # a UHD film also gets a copy made with this profile (" - 1080p"); blank = none
     profiles: dict = field(default_factory=dict)   # name -> ffmpeg_encode.FFmpegProfile (built-ins + yours)
 
-    def profile_for(self, kind: str):
-        """The profile for a job of this kind ("movie", "episode", "extra")."""
-        name = self.series_profile if kind == "episode" and self.series_profile else self.profile
+    def profile_for(self, kind: str, source_tier: str | None = None):
+        """The profile for a job of this kind ("movie", "episode", "extra") from a source of this type
+        ("dvd", "hd", "uhd"): series_profile for episodes, then the source type's own, then profile."""
+        by_tier = {"dvd": self.dvd_profile, "hd": self.hd_profile, "uhd": self.uhd_profile}.get(source_tier or "", "")
+        name = (self.series_profile if kind == "episode" and self.series_profile else "") or by_tier or self.profile
         return self.profiles[name]
 
 
@@ -477,7 +483,9 @@ def _parse_ffmpeg(raw: dict, errors: list[str], warnings: list[str]) -> FFmpegCo
     tables = raw.pop("profiles", {}) or {}
     s = _Section("ffmpeg", raw, errors)
     ff = FFmpegConfig(use=s.bool("use", False), profile=s.str("profile", "apple-tv-h264"),
-                      series_profile=s.str("series_profile"))
+                      series_profile=s.str("series_profile"), dvd_profile=s.str("dvd_profile"),
+                      hd_profile=s.str("hd_profile"), uhd_profile=s.str("uhd_profile"),
+                      uhd_copy_profile=s.str("uhd_copy_profile"))
     s.warn_unknown(warnings)
     ff.profiles = dict(ffmpeg_encode.BUILTIN_PROFILES)
     if not isinstance(tables, dict):
@@ -488,7 +496,8 @@ def _parse_ffmpeg(raw: dict, errors: list[str], warnings: list[str]) -> FFmpegCo
             errors.append(f"[ffmpeg.profiles.{name}] must be a table")
             continue
         ff.profiles[name] = ffmpeg_encode.profile_from_toml(name, table, errors)
-    for key, name in (("profile", ff.profile), ("series_profile", ff.series_profile)):
+    for key in ("profile", "series_profile", "dvd_profile", "hd_profile", "uhd_profile", "uhd_copy_profile"):
+        name = getattr(ff, key)
         if name and name not in ff.profiles:
             errors.append(f"[ffmpeg] {key} {name!r} isn't a profile; there are: {', '.join(sorted(ff.profiles))}")
     return ff
