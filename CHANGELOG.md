@@ -5,6 +5,7 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
 ## Unreleased (feature/device-profiles)
 
 ### Added
+- AAC surround is 768 kbit/s for 5.1 and 1024 kbit/s for 7.1 (was 384 and 512).
 - More devices for `discrip devices`: Roku (HD, 4K), Fire TV (1080p, 4K), Chromecast with Google TV (HD, 4K),
   PlayStation 4 and 5, Nvidia Shield, LG and Samsung TVs, marked not tested yet. The wizard now asks for
   the numbers of the devices you use, then the sources for each.

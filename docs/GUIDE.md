@@ -139,15 +139,17 @@ Any AAC 5.1 track DiscRip makes uses AAC's standard 5.1 layout. Blu-ray audio is
 FFmpeg's AAC encoder (also used by HandBrake and Shutter Encoder) otherwise stores with a custom channel
 map that Plex's Apple TV and Xbox apps won't play. Relabelling the side surrounds as back keeps every
 channel where it was. HandBrake can't be told to do that, so after a HandBrake encode DiscRip checks
-the file and, when FFmpeg is installed, re-encodes only those AAC 5.1 tracks (384 kbit/s) in the
+the file and, when FFmpeg is installed, re-encodes only those AAC 5.1 tracks (768 kbit/s) in the
 standard layout; video and every other track are copied as they are. For files already in your library,
 `python scripts/fix_aac_51.py <folder> [--dry-run] [--keep]` finds every video with that AAC 5.1 layout
 in the folder and the folders inside it, rewrites just that audio, checks the new file, and replaces the
 old one (with `--keep`, the old one stays as `<name>.orig.<ext>`). It needs only Python and FFmpeg.
 `python scripts/lossless_audio_to_aac.py <folder> [--dry-run] [--keep]` works the same way for H.264
 videos (SDR or HDR10) with TrueHD, DTS-HD MA, DTS-HD HRA or PCM audio: it re-encodes just those tracks
-to AAC (stereo 192k, 5.1 384k, 7.1 512k, in AAC's standard layouts) and copies the video and the rest. UHD stays 10-bit H.265 with HDR10 (its
-mastering data included) when every UHD device shows HDR10, and is tone-mapped to SDR otherwise.
+to AAC (stereo 192k, 5.1 768k, 7.1 1024k, in AAC's standard layouts) and copies the video and the rest.
+
+UHD stays 10-bit H.265 with HDR10 (its mastering data included) when every UHD device shows HDR10, and
+is tone-mapped to SDR otherwise.
 
 When some devices play HD but not UHD, UHD films also get a 1080p H.264 copy (`[ffmpeg] uhd_copy_profile`):
 the two files are named `Film (Year) - 2160p.mkv` and `Film (Year) - 1080p.mkv`, which Plex shows as two

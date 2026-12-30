@@ -6,7 +6,7 @@ Why: Blu-ray 5.1 is "5.1(side)". FFmpeg's AAC encoder (used by HandBrake and Shu
 store that with AAC's standard 5.1 setting, so it writes a custom channel map instead, and Plex's Apple TV
 and Xbox apps won't play those files. Calling the side surrounds "back" keeps every channel in place.
 
-Only the affected AAC tracks are re-encoded (384 kbit/s by default); video, other audio, subtitles,
+Only the affected AAC tracks are re-encoded (768 kbit/s by default); video, other audio, subtitles,
 chapters and attachments are copied as they are. Each fixed file is checked before it replaces the
 original. Needs ffmpeg and ffprobe on PATH (or --ffmpeg / --ffprobe).
 
@@ -97,7 +97,7 @@ def main() -> int:
     ap.add_argument("folder", type=Path, help="folder to scan, with every folder inside it")
     ap.add_argument("--dry-run", action="store_true", help="only list the files that need fixing")
     ap.add_argument("--keep", action="store_true", help='keep each original as "<name>.orig.<ext>"')
-    ap.add_argument("--bitrate", default="384k", help="AAC 5.1 bitrate (default 384k)")
+    ap.add_argument("--bitrate", default="768k", help="AAC 5.1 bitrate (default 768k)")
     ap.add_argument("--ffmpeg", default=shutil.which("ffmpeg") or "ffmpeg")
     ap.add_argument("--ffprobe", default=shutil.which("ffprobe") or "ffprobe")
     args = ap.parse_args()

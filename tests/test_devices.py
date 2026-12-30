@@ -141,7 +141,7 @@ class ProfileChoiceTests(unittest.TestCase):
                                          "tags": {"language": "eng"}}]))
         self.assertIn("-map 0:1 -map 0:1", cmd)
         self.assertIn("-c:a:0 ac3 -b:a:0 640k -ac:a:0 6", cmd)
-        self.assertIn("-c:a:1 aac -b:a:1 384k -filter:a:1 aformat=channel_layouts=5.1", cmd)
+        self.assertIn("-c:a:1 aac -b:a:1 768k -filter:a:1 aformat=channel_layouts=5.1", cmd)
         self.assertIn("-disposition:a:0 default", cmd)
         self.assertNotIn("-c:a:2", cmd)
 
@@ -153,7 +153,7 @@ class ProfileChoiceTests(unittest.TestCase):
                                                                                           "title": "Commentary"}}]))
         self.assertIn("-map 0:2 -map 0:1 -map 0:3", cmd)              # AC-3 kept, AAC from TrueHD, commentary
         self.assertIn("-c:a:0 copy", cmd)
-        self.assertIn("-c:a:1 aac -b:a:1 384k -filter:a:1 aformat=channel_layouts=5.1", cmd)
+        self.assertIn("-c:a:1 aac -b:a:1 768k -filter:a:1 aformat=channel_layouts=5.1", cmd)
         self.assertIn("-c:a:2 ac3", cmd)
 
     def test_aac_51_has_the_standard_layout(self):

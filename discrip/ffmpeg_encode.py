@@ -222,7 +222,7 @@ def fix_aac_layout(ffmpeg: Tool, ffprobe: Tool, path: Path) -> int:
     tmp = path.with_name(path.stem + ".aacfix" + path.suffix)
     acodec: list[str] = []
     for n in bad:
-        acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-filter:a:{n}", AAC_51]
+        acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "768k", f"-filter:a:{n}", AAC_51]
     cmd = ffmpeg.cmd("-hide_banner", "-nostdin", "-y", "-i", str(path), "-map", "0", "-c", "copy", *acodec,
                      "-map_metadata", "0", "-map_chapters", "0", "-max_muxing_queue_size", "4096", tmp)
     r = proc.capture(cmd)
@@ -380,7 +380,7 @@ def build_commands(ffmpeg: Tool, profile: FFmpegProfile, src: Path, dst: Path, i
                 acodec += [f"-c:a:{n}", "dca", f"-strict:a:{n}", "-2", f"-b:a:{n}", "1509k",
                            f"-filter:a:{n}", "aformat=channel_layouts=5.1(side)", f"-metadata:s:a:{n}", "title=DTS 5.1"]
             elif how == "aac":
-                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "384k", f"-filter:a:{n}", AAC_51,
+                acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "768k", f"-filter:a:{n}", AAC_51,
                            f"-metadata:s:a:{n}", "title=AAC 5.1"]
             else:
                 acodec += [f"-c:a:{n}", "aac", f"-b:a:{n}", "192k", f"-ac:a:{n}", "2",

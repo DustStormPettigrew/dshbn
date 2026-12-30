@@ -4,7 +4,7 @@ often can't play directly (TrueHD, DTS-HD MA, DTS-HD HRA, PCM), and re-encode ju
 AAC. The video is copied as it is, never re-encoded.
 
 Each converted track keeps its place, language and default flag, and its channels:
-  stereo -> AAC stereo 192k, 5.1 -> AAC 5.1 384k, 7.1 -> AAC 7.1 512k,
+  stereo -> AAC stereo 192k, 5.1 -> AAC 5.1 768k, 7.1 -> AAC 7.1 1024k,
 always in AAC's standard channel layouts (Plex on Apple TV and Xbox won't play AAC 5.1 in the custom
 channel map FFmpeg otherwise writes for Blu-ray audio). Other audio (AC-3, E-AC-3, plain DTS, AAC),
 subtitles, chapters and attachments are copied. Each new file is checked before it replaces the old one.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".mov"}
 LAYOUT = {2: "stereo", 6: "5.1", 8: "7.1"}           # AAC's standard layouts
-BITRATE = {1: "128k", 2: "192k", 6: "384k", 8: "512k"}
+BITRATE = {1: "128k", 2: "192k", 6: "768k", 8: "1024k"}
 
 
 def probe(ffprobe: str, path: Path) -> dict:
@@ -85,7 +85,7 @@ def convert(ffmpeg: str, ffprobe: str, path: Path, info: dict, tracks: list[int]
     for n in tracks:
         ch = int(audio[n].get("channels") or 0)
         out_ch = ch if ch in LAYOUT or ch == 1 else (8 if ch > 8 else 6 if ch > 2 else 2)
-        cmd += [f"-c:a:{n}", "aac", f"-b:a:{n}", BITRATE.get(out_ch, "384k")]
+        cmd += [f"-c:a:{n}", "aac", f"-b:a:{n}", BITRATE.get(out_ch, "768k")]
         if out_ch in LAYOUT:
             cmd += [f"-filter:a:{n}", f"aformat=channel_layouts={LAYOUT[out_ch]}"]
         title = ((audio[n].get("tags") or {}).get("title") or "")
