@@ -113,6 +113,7 @@ episode_order = "dvd"
 enabled = true
 api_key = ""                       # not required today
 preferred_cut = "ask"              # "ask" | "theatrical" | "extended" | "all" (every cut, each its own file)
+chapter_names = true               # give finished files TheDiscDB's chapter names (needs MKVToolNix)
 
 [tmdb]
 api_key = ""                       # optional, for episode titles when TheDiscDB has none

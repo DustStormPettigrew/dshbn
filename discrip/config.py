@@ -193,6 +193,7 @@ class TheDiscDBConfig:
     api_key: str = ""
     api_key_header: str = "X-API-Key"   # unverified: TheDiscDB doesn't need a key today
     preferred_cut: str = "ask"
+    chapter_names: bool = True          # name the chapters of a finished file as TheDiscDB does
 
 
 @dataclass
@@ -613,6 +614,7 @@ def parse_config(raw: dict, base_dir: Path) -> tuple[Config, list[str]]:
         api_key=s.str("api_key"),
         api_key_header=s.str("api_key_header", "X-API-Key"),
         preferred_cut=s.choice("preferred_cut", "ask", CUTS),
+        chapter_names=s.bool("chapter_names", True),
     )
     s.warn_unknown(warnings)
 

@@ -47,6 +47,7 @@ class Job:
     layout: str = ""              # the title's track layout (tracks.layout_key), for per-show memory
     original_language: str = ""   # the film's/show's original language: audio named "original"/"dub"
     title_tag: str = ""           # the file's own title (with the original-language title), if any
+    chapter_names: list[str] = field(default_factory=list)   # TheDiscDB's chapter names, set after the encode
     part: int = 0                 # a film split over two discs: this is part 1 or 2 of `whole`
     parts: int = 0
     whole: str = ""               # the joined file the parts become (filmlength.join_when_complete)
@@ -452,6 +453,9 @@ def finish_job(job: Job, cfg: Config, tools: Toolset, shared: Callable[[Job], bo
     tracknames.name_audio_tracks(tools.mkvmerge, work, job.original_language)   # "English AAC 5.1 (dub)"
     if job.title_tag:
         tracknames.set_file_title(tools.mkvmerge, work, job.title_tag)
+    if job.chapter_names:
+        from discrip import chapters
+        chapters.name_chapters(tools.mkvmerge, work, job.chapter_names)
     if job.subtitle_tracks:                                # a subtitle picked on purpose: make sure it has lines
         _check_subtitles_not_empty(job, tools, work, Path(job.dst).name)
     stage("moving")
