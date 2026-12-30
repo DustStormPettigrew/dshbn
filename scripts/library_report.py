@@ -25,10 +25,12 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".mov", ".avi", ".ts", ".m2ts"}
@@ -109,13 +111,27 @@ def title_key(path: Path) -> tuple[str, str]:
     return norm(stem), ""
 
 
-def index_backups(folder: Path) -> list[tuple[str, Path]]:
+def walk(folder: Path):
+    """(directory, its folder names, its file names) for every folder, following links and junctions
+    (network shares can present folders as links, which Path.rglob skips)."""
+    for root, dirs, files in os.walk(folder, followlinks=True, onerror=lambda e: None):
+        yield Path(root), dirs, files
+
+
+def index_backups(folder: Path, seen: Counter | None = None) -> list[tuple[str, Path]]:
     found = []
-    for p in folder.rglob("*"):
-        if p.is_dir() and (p / "BDMV").is_dir() or p.is_dir() and (p / "VIDEO_TS").is_dir():
-            found.append((norm(p.name), p))
-        elif p.is_file() and p.suffix.lower() in BACKUP_EXTS:
-            found.append((norm(p.stem) + " " + norm(p.parent.name), p))
+    for root, dirs, files in walk(folder):
+        upper = {d.upper() for d in dirs}
+        if "BDMV" in upper or "VIDEO_TS" in upper:          # a MakeMKV / disc backup folder
+            found.append((norm(root.name), root))
+            dirs[:] = []                                    # nothing more to find inside it
+            continue
+        for f in files:
+            ext = Path(f).suffix.lower()
+            if seen is not None:
+                seen[ext or "(none)"] += 1
+            if ext in BACKUP_EXTS:
+                found.append((norm(Path(f).stem) + " " + norm(root.name), root / f))
     return found
 
 
@@ -145,13 +161,24 @@ def main() -> int:
     if not shutil.which(args.ffprobe) and not Path(args.ffprobe).is_file():
         print(f"Can't find {args.ffprobe}: install FFmpeg or pass --ffprobe", file=sys.stderr)
         return 2
-    backups = index_backups(args.backups) if args.backups else []
-    if args.backups and not backups:
-        print(f"No backups found in {args.backups} (MakeMKV backup folders, ISOs or MKVs)", file=sys.stderr)
+    backups: list[tuple[str, Path]] = []
+    if args.backups:
+        if not args.backups.is_dir():
+            print(f"Backups folder not found: {args.backups}  (on Windows give it as B:\\ or "
+                  f"\\\\NAS\\Share, not B:)", file=sys.stderr)
+            return 2
+        seen: Counter = Counter()
+        backups = index_backups(args.backups, seen)
+        print(f"Backups: {len(backups)} found in {args.backups}", file=sys.stderr)
+        if not backups:
+            common = ", ".join(f"{e} ({n})" for e, n in seen.most_common(8)) or "no files at all"
+            print(f"  No MakeMKV backup folders (with BDMV or VIDEO_TS inside), ISOs or MKVs there. "
+                  f"File types seen: {common}", file=sys.stderr)
     only = {x.strip().upper() for x in args.only.split(",")} if args.only else None
 
-    files = sorted(p for p in args.folder.rglob("*") if p.is_file() and p.suffix.lower() in VIDEO_EXTS
-                   and ".orig." not in p.name and ".aacfix." not in p.name and ".aac-tmp." not in p.name)
+    files = sorted(root / f for root, _, names in walk(args.folder) for f in names
+                   if Path(f).suffix.lower() in VIDEO_EXTS
+                   and ".orig." not in f and ".aacfix." not in f and ".aac-tmp." not in f)
     rows = []
     for i, path in enumerate(files, 1):
         print(f"\rReading {i}/{len(files)}...", end="", file=sys.stderr, flush=True)
