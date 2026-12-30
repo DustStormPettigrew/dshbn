@@ -143,6 +143,8 @@ def scan(cfg: Config, tool: Tool, source: str, extra: list[str], db_client: TheD
         sc.mount = disc_root(source, drive)
         if sc.mount and sc.mount.is_dir():
             sc.content_hash, sc.kind = discid.hash_mounted_disc(sc.mount)
+        elif source.startswith("iso:"):
+            sc.content_hash, sc.kind = discid.hash_image(Path(source[4:]))
         if not sc.lost:                          # a scan the drive broke off isn't kept: the next one reads again
             _keep_scan(cfg, source, extra, sc)
     if not sc.kind:
@@ -151,7 +153,10 @@ def scan(cfg: Config, tool: Tool, source: str, extra: list[str], db_client: TheD
         from discrip import dvdifo
         dvdifo.mark_cut_short(info, sc.mount)       # an episode MakeMKV reads only the start of
     if sc.content_hash:
-        log.info("ContentHash %s (%s, %s)", sc.content_hash, sc.kind, sc.mount)
+        log.info("ContentHash %s (%s, %s)", sc.content_hash, sc.kind, sc.mount or source)
+    elif source.startswith("iso:"):
+        sc.notes.append("image's files couldn't be listed: no ContentHash, TheDiscDB skipped")
+        log.info("Couldn't list the files in %s (install 7-Zip to help): skipping TheDiscDB", source[4:])
     else:
         sc.notes.append("disc not mounted: no ContentHash, TheDiscDB skipped")
         log.info("Disc isn't mounted (or has no BDMV/VIDEO_TS): skipping TheDiscDB")
