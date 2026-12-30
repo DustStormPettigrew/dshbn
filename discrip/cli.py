@@ -252,6 +252,10 @@ def _queue(cfg):
 def _check_preset(cfg):
     """Fail before ripping if the preset can't be used (also prints its language warnings)."""
     from discrip import handbrake
+    if cfg.ffmpeg.use:                 # FFmpeg encodes: its profiles were checked with the config
+        log.info("Encoding with FFmpeg, profile %r%s", cfg.ffmpeg.profile,
+                 f" (series: {cfg.ffmpeg.series_profile!r})" if cfg.ffmpeg.series_profile else "")
+        return
     handbrake.prepare(cfg.handbrake.preset_file, cfg.handbrake.preset_name, cfg.languages,
                       cfg.handbrake.output_ext, cfg.handbrake.force_language_override)
     if cfg.handbrake.series_preset_file:

@@ -331,6 +331,8 @@ def encode_job(job: Job, cfg: Config, tools: Toolset, on_progress: EncodeProgres
         raise handbrake.HandBrakeError(f"raw file is gone: {src}")
     tools.require("handbrake")
     langs = cfg.languages.with_extra(job.extra_languages)
+    if cfg.ffmpeg.use:
+        return _encode_with_ffmpeg(job, cfg, tools, langs, src, on_progress)
     ext = Path(job.dst).suffix.lstrip(".").lower() or cfg.handbrake.output_ext      # the file type this job writes
     extra = handbrake.prepare(Path(job.preset_file), job.preset_name, langs, ext,
                               cfg.handbrake.force_language_override)
@@ -356,6 +358,26 @@ def encode_job(job: Job, cfg: Config, tools: Toolset, on_progress: EncodeProgres
     covered = clock["f"] - (clock["f0"] or 0.0)
     if covered > 0.5 and job.expected_duration and clock["busy"] > 0:
         record_speed(cfg.state_dir, job.preset_name, clock["busy"] / (covered * job.expected_duration))
+    if out.stat().st_size == 0:
+        out.unlink(missing_ok=True)
+        raise handbrake.HandBrakeError(f"{Path(job.dst).name}: the encode is empty")
+    return out
+
+
+def _encode_with_ffmpeg(job: Job, cfg: Config, tools: Toolset, langs, src: Path,
+                        on_progress: EncodeProgressFn | None) -> Path:
+    """encode_job with FFmpeg and the [ffmpeg] profile for this kind of title."""
+    from discrip import ffmpeg_encode
+    profile = cfg.ffmpeg.profile_for(job.kind)
+    work = work_path(cfg, job)
+    job.work = str(work)
+
+    def cb(f, s, eta):
+        if on_progress:
+            on_progress(job, f, s, eta)
+    out = ffmpeg_encode.encode(tools.ffmpeg, tools.ffprobe, profile, src, work, langs.audio, langs.subtitles,
+                               job.audio_tracks, job.subtitle_tracks, job.expected_duration, cb,
+                               grayscale=_black_and_white(job, cfg, src))
     if out.stat().st_size == 0:
         out.unlink(missing_ok=True)
         raise handbrake.HandBrakeError(f"{Path(job.dst).name}: the encode is empty")

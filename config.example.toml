@@ -87,6 +87,33 @@ dvd_preset_file = ""               # blank = the same file as preset_file
 series_preset_name = ""            # TV series (blank or "auto" = by disc type, like movies)
 series_preset_file = ""            # blank = the same file as preset_file
 
+[ffmpeg]
+# Encode with FFmpeg instead of HandBrake (then no HandBrake or HandBrake preset is needed). The same
+# tracks are kept and the finished file is checked and named the same way; output_ext above still
+# picks .mkv or .mp4. Built-in profiles:
+#   "apple-tv-h264": H.264 8-bit SDR, at most 1080p, HDR tone-mapped to SDR, E-AC-3 5.1 audio
+#                    (for players that can't show HDR or 10-bit, e.g. Apple TV 4 HD, and surround that
+#                    Xbox and most TVs pass through)
+#   "h264-2pass":    the same, but a real two-pass encode at 8 Mbit/s (the size is known in advance)
+#   "x265-2pass":    HEVC 10-bit two-pass at 6 Mbit/s, HDR kept, audio copied
+#   "nvenc-h264":    like apple-tv-h264 on an NVIDIA graphics card (fast; files somewhat bigger)
+use = false
+profile = "apple-tv-h264"
+series_profile = ""                # TV series (blank = profile)
+# Your own profile (or one of the names above, to change some of its settings):
+# [ffmpeg.profiles.my-h264]
+# video_codec = "libx264"          # libx264, libx265, h264_nvenc, hevc_nvenc, copy, ...
+# crf = 19                         # or bitrate = "6M" (+ two_pass = true for libx264/libx265)
+# preset = "slow"
+# pixel_format = "yuv420p"         # 8-bit; "yuv420p10le" for 10-bit
+# max_height = 1080
+# hdr_to_sdr = true
+# video_args = ["-tune", "film"]
+# audio_codec = "eac3"             # copy, eac3, ac3, aac, libopus, flac, ...
+# audio_bitrate = "640k"
+# audio_channels = 6               # at most 5.1 per track; 0 = as on the disc
+# subtitles = "copy"               # or "none"
+
 [series]
 min_episode_seconds = 900          # 15 min — shorter titles are treated as extras
 max_episode_seconds = 5400         # 90 min — longer titles are likely "play all"

@@ -39,6 +39,19 @@ Every version is a GitHub release (`vX.Y.Z`, under **Releases**) with the Window
   goes on; the end lists what was ripped, flagged or failed. What was ripped is remembered by path, size
   and date, so running it again on the same folder takes only what is new, changed or failed last time
   (`--again` rips everything, `--list` only shows what it would rip, `--no-subfolders` stays in the folder).
+## Unreleased (feature/ffmpeg-encoder)
+
+### Added
+- **Encode with FFmpeg instead of HandBrake** (`[ffmpeg] use = true`). A profile holds plain FFmpeg settings
+  (codec, CRF or bitrate, true two-pass for x264/x265, preset, 8- or 10-bit, largest height, HDR to SDR
+  tone mapping, audio codec, bitrate and most channels, subtitles). Four come built in: `apple-tv-h264`
+  (8-bit SDR H.264 at most 1080p with E-AC-3 5.1, for players that can't show HDR or 10-bit),
+  `h264-2pass`, `x265-2pass` and `nvenc-h264`; `[ffmpeg.profiles.<name>]` adds your own or changes a built-in
+  one, and `series_profile` picks another for TV series. The same tracks are kept as with HandBrake (your
+  languages, or the ones picked for the title), chapters and track names come along, and the finished
+  file is checked, named and filed the same way. HandBrake and a HandBrake preset aren't needed then.
+  Not yet: the XXX warning joined onto adult films still needs HandBrake, and the GUI has no FFmpeg
+  settings page (edit config.toml).
 
 ## v0.12.2.1 — 2026-12-13
 

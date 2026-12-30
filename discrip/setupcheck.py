@@ -26,6 +26,8 @@ def _windows_path(p) -> bool:
 
 
 def setup_items(cfg: Config, tools: Toolset) -> list[SetupItem]:
+    if cfg.ffmpeg.use:
+        return _ffmpeg_items(cfg, tools)
     items = [
         SetupItem("MakeMKV", tools.makemkvcon is not None, True,
                   "Install MakeMKV (makemkv.com; on Linux the makemkv-bin + makemkv-oss packages)."),
@@ -52,6 +54,22 @@ def setup_items(cfg: Config, tools: Toolset) -> list[SetupItem]:
     items.append(SetupItem("mkvmerge or ffprobe (optional)", bool(tools.mkvmerge or tools.ffprobe), False,
                            "Optional: install MKVToolNix or FFmpeg so every rip and encode is checked."))
     return items
+
+
+def _ffmpeg_items(cfg: Config, tools: Toolset) -> list[SetupItem]:
+    """[ffmpeg] use = true: FFmpeg and ffprobe encode; no HandBrake or HandBrake preset is needed."""
+    bad = [p for p in (cfg.paths.rip_dir, cfg.paths.output_dir, cfg.paths.series_dir) if _windows_path(p)]
+    return [
+        SetupItem("MakeMKV", tools.makemkvcon is not None, True,
+                  "Install MakeMKV (makemkv.com; on Linux the makemkv-bin + makemkv-oss packages)."),
+        SetupItem("FFmpeg and ffprobe", tools.ffmpeg is not None and tools.ffprobe is not None, True,
+                  "Install FFmpeg (Windows: a build from ffmpeg.org's download page; Linux: the ffmpeg package), "
+                  "or set [ffmpeg] use = false to encode with HandBrake."),
+        SetupItem("Folders for rips, movies and series", not bad, True,
+                  "Choose the folders in Settings → Folders (they still point at Windows drives)."),
+        SetupItem("mkvmerge (optional)", bool(tools.mkvmerge), False,
+                  "Optional: install MKVToolNix so tracks and chapters are named after each encode."),
+    ]
 
 
 def missing_required(items: list[SetupItem]) -> list[SetupItem]:
